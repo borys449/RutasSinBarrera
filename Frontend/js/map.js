@@ -202,7 +202,7 @@ const MapModule = (function () {
   /**
    * Renderiza los reportes comunitarios de obstáculos en el mapa.
    */
-  function renderReportes(reportes, onConfirmar) {
+  function renderReportes(reportes, onVotarVeracidad, onVotarAfectacion) {
     if (!layerReportes) return;
     layerReportes.clearLayers();
 
@@ -210,29 +210,70 @@ const MapModule = (function () {
       let color = '#d32f2f'; // Crítico por defecto
       let icono = '⚠️';
 
-      if (rep.severidad === 'moderado') color = '#ed6c02';
-      if (rep.severidad === 'leve') color = '#fbc02d';
+      const sev = (rep.severidad || 'moderado').toLowerCase();
+      if (sev === 'moderado') color = '#ed6c02';
+      if (sev === 'leve') color = '#22c55e';
 
       const marker = L.marker(rep.coordenadas, {
         icon: crearIconoAccesible(color, icono, `Obstáculo: ${rep.titulo}`),
         title: rep.titulo
       });
 
+      const votosPos = rep.votosPositivos ?? rep.confirmaciones ?? 1;
+      const votosNeg = rep.votosNegativos ?? 0;
+      const votosAfect = rep.votosAfectacion || { leve: 0, moderado: 0, critico: 0 };
+      const autor = rep.creadorNombre || 'Comunidad ULEAM';
+      const enRuta = rep.consideradoEnRuta || (rep.confianza >= 90);
+
       const popupHtml = `
-        <div style="min-width: 210px; font-family: inherit;">
+        <div style="min-width: 230px; font-family: inherit;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
             <h4 style="margin: 0; font-size: 0.95rem; color: #b91c1c;">⚠️ ${rep.titulo}</h4>
           </div>
-          <span class="badge badge-obstaculo" style="margin: 4px 0; display: inline-block;">
-            Severidad: ${rep.severidad.toUpperCase()}
-          </span>
-          <p style="margin: 4px 0 8px 0; font-size: 0.8rem; color: #334155;">${rep.descripcion}</p>
-          <div style="font-size: 0.75rem; color: #64748b; margin-bottom: 8px;">
-            Confiabilidad: <strong>${rep.confianza}%</strong> (${rep.confirmaciones} votos)
+          <div style="font-size: 0.72rem; color: #64748b; margin: 2px 0;">
+            👤 Reportado por: <strong>${autor}</strong>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm btn-block btn-confirmar-rep" data-id="${rep.id}">
-            👍 Confirmar obstáculo (+5% conf.)
-          </button>
+          <div style="display: flex; gap: 4px; margin: 4px 0; flex-wrap: wrap;">
+            <span class="badge badge-obstaculo">
+              Afectación: ${sev.toUpperCase()}
+            </span>
+            ${enRuta ? `
+              <span class="badge badge-confidence-high">🛣️ Evitado en ruta (90%+)</span>
+            ` : `
+              <span class="badge badge-confidence-mid">⏳ Confiabilidad: ${rep.confianza}%</span>
+            `}
+          </div>
+          <p style="margin: 4px 0 6px 0; font-size: 0.8rem; color: #334155;">${rep.descripcion}</p>
+          <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 6px;">
+            Confiabilidad: <strong>${rep.confianza}%</strong> (${votosPos} a favor / ${votosNeg} en contra)
+          </div>
+
+          <div style="font-size: 0.72rem; font-weight: 700; color: #475569; margin-bottom: 3px;">
+            Validar veracidad (¿Es real?):
+          </div>
+          <div style="display: flex; gap: 4px; margin-bottom: 6px;">
+            <button type="button" class="btn btn-vote-pos btn-xs btn-popup-vote-pos" data-id="${rep.id}" style="flex:1;">
+              👍 Sí (${votosPos})
+            </button>
+            <button type="button" class="btn btn-vote-neg btn-xs btn-popup-vote-neg" data-id="${rep.id}" style="flex:1;">
+              👎 No (${votosNeg})
+            </button>
+          </div>
+
+          <div style="font-size: 0.72rem; font-weight: 700; color: #475569; margin-bottom: 3px;">
+            Calificar afectación:
+          </div>
+          <div style="display: flex; gap: 3px;">
+            <button type="button" class="btn-sev-chip chip-leve ${sev === 'leve' ? 'active-chip' : ''} btn-popup-sev" data-id="${rep.id}" data-sev="leve">
+              🟢 Leve (${votosAfect.leve || 0})
+            </button>
+            <button type="button" class="btn-sev-chip chip-moderado ${sev === 'moderado' ? 'active-chip' : ''} btn-popup-sev" data-id="${rep.id}" data-sev="moderado">
+              🟡 Mod (${votosAfect.moderado || 0})
+            </button>
+            <button type="button" class="btn-sev-chip chip-critico ${sev === 'critico' ? 'active-chip' : ''} btn-popup-sev" data-id="${rep.id}" data-sev="critico">
+              🔴 Crít (${votosAfect.critico || 0})
+            </button>
+          </div>
         </div>
       `;
 
@@ -242,13 +283,32 @@ const MapModule = (function () {
         // Alertas sensoriales al abrir un obstáculo
         A11yModule.vibrateObstacleAlert();
         
-        const btn = document.querySelector(`.btn-confirmar-rep[data-id="${rep.id}"]`);
-        if (btn && onConfirmar) {
-          btn.onclick = async () => {
-            await onConfirmar(rep.id);
+        const btnPos = document.querySelector(`.btn-popup-vote-pos[data-id="${rep.id}"]`);
+        if (btnPos && onVotarVeracidad) {
+          btnPos.onclick = async () => {
+            await onVotarVeracidad(rep.id, true);
             marker.closePopup();
           };
         }
+
+        const btnNeg = document.querySelector(`.btn-popup-vote-neg[data-id="${rep.id}"]`);
+        if (btnNeg && onVotarVeracidad) {
+          btnNeg.onclick = async () => {
+            await onVotarVeracidad(rep.id, false);
+            marker.closePopup();
+          };
+        }
+
+        const btnsSev = document.querySelectorAll(`.btn-popup-sev[data-id="${rep.id}"]`);
+        btnsSev.forEach(btn => {
+          btn.onclick = async () => {
+            const nivel = btn.getAttribute('data-sev');
+            if (onVotarAfectacion) {
+              await onVotarAfectacion(rep.id, nivel);
+              marker.closePopup();
+            }
+          };
+        });
       });
 
       layerReportes.addLayer(marker);

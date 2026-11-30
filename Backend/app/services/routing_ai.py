@@ -49,13 +49,22 @@ def _point_to_segment_distance(
 def _obstacle_conflicts_with_profile(tipo_obstaculo: str, perfil: str) -> bool:
     """Determina si un tipo de obstáculo representa una barrera crítica para el perfil."""
     tipo = tipo_obstaculo.lower()
+
+    # Tipos del formulario del frontend que siempre son barreras para todos los perfiles
+    tipos_frontend_universales = {
+        "escalera_sin_rampa", "ascensor_averiado", "obras_bloqueo",
+        "acera_deteriorada", "cruce_inseguro", "otro",
+    }
+    if tipo in tipos_frontend_universales:
+        return True
+
     if perfil == "silla_ruedas":
-        return tipo in ["escaleras", "loma_empinada", "desnivel", "bache", "acera_deteriorada", "cruce_inseguro", "otro"]
+        return tipo in ["escaleras", "loma_empinada", "desnivel", "bache"]
     elif perfil == "discapacidad_visual":
-        return tipo in ["bache", "escaleras", "obstaculo_aereo", "zanja", "acera_deteriorada", "cruce_inseguro", "otro"]
+        return tipo in ["bache", "escaleras", "obstaculo_aereo", "zanja"]
     elif perfil == "muletas":
-        return tipo in ["escaleras", "loma_empinada", "terreno_irregular", "acera_deteriorada", "cruce_inseguro", "otro"]
-    return tipo in ["escaleras", "bache", "loma_empinada", "acera_deteriorada", "cruce_inseguro", "otro"]
+        return tipo in ["escaleras", "loma_empinada", "terreno_irregular"]
+    return tipo in ["escaleras", "bache", "loma_empinada"]
 
 
 def _obstacle_coordinates(obs: Dict[str, Any]) -> Tuple[float, float]:

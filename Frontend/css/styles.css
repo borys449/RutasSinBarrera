@@ -729,6 +729,108 @@ body {
   font-size: 0.8rem;
 }
 
+.btn-xs {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.72rem;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.report-owner-small-btns {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.btn-vote-pos {
+  background: #ecfdf5;
+  border: 1px solid #10b981;
+  color: #065f46;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.btn-vote-pos:hover:not(:disabled) {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.btn-vote-neg {
+  background: #fef2f2;
+  border: 1px solid #ef4444;
+  color: #991b1b;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.btn-vote-neg:hover:not(:disabled) {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.report-severity-voting {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.6rem;
+  margin-top: 0.45rem;
+}
+
+.severity-chips-container {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.btn-sev-chip {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.72rem;
+  border-radius: var(--radius-full);
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: all var(--transition-fast);
+}
+.btn-sev-chip:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: #f1f5f9;
+}
+.btn-sev-chip.active-chip {
+  font-weight: 700;
+  box-shadow: 0 0 0 1.5px currentColor;
+}
+.btn-sev-chip.chip-leve.active-chip {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #15803d;
+}
+.btn-sev-chip.chip-moderado.active-chip {
+  background: #ffedd5;
+  border-color: #f97316;
+  color: #c2410c;
+}
+.btn-sev-chip.chip-critico.active-chip {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+
+.report-author-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.2rem 0;
+}
+
 .btn-block {
   width: 100%;
 }

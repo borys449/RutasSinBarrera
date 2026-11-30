@@ -407,18 +407,28 @@ const ApiService = (function () {
       console.warn("Aviso: Guardando reporte localmente por modo offline.", err.message);
       API_CONFIG.isOfflineMode = true;
 
+      const currentUser = JSON.parse(sessionStorage.getItem(AUTH_USER_KEY) || 'null');
+      const sevInicial = reporteData.severidad || 'moderado';
       // Crear nuevo reporte mock local
       const nuevoReporte = {
         id: `rep_${Date.now()}`,
         titulo: reporteData.titulo,
         tipo: reporteData.tipo,
-        severidad: reporteData.severidad,
+        severidad: sevInicial,
         descripcion: reporteData.descripcion,
         coordenadas: reporteData.coordenadas,
         fechaActualizacion: "Hace un momento",
         confirmaciones: 1,
+        votosPositivos: 1,
+        votosNegativos: 0,
+        votosAfectacion: {
+          leve: sevInicial === 'leve' ? 1 : 0,
+          moderado: sevInicial === 'moderado' ? 1 : 0,
+          critico: sevInicial === 'critico' ? 1 : 0
+        },
         confianza: 75,
-        creador_id: getCurrentUserId()
+        creador_id: getCurrentUserId(),
+        creadorNombre: currentUser ? currentUser.nombre : "Tú (Usuario actual)"
       };
 
       // Persistir en lista local
@@ -509,16 +519,23 @@ const ApiService = (function () {
   }
 
   /**
-   * Confirma un reporte de la comunidad para incrementar su confiabilidad.
+   * Vota a favor (positivo) o en contra (negativo) de un reporte de la comunidad.
+   * - Si obtiene 90%+ de confiabilidad, las rutas accesibles considerarán este obstáculo.
+   * - Si cae a 30% o menos de confiabilidad, se elimina automáticamente.
    */
-  async function confirmarReporte(reporteId) {
+  async function votarReporte(reporteId, esPositivo) {
     if (!sessionStorage.getItem(AUTH_TOKEN_KEY)) {
-      throw new Error("Inicia sesión para confirmar un reporte comunitario.");
+      throw new Error("Inicia sesión para votar en los reportes comunitarios.");
     }
     try {
-      const res = await fetchWithTimeout(`${API_CONFIG.baseUrl}/reportes/${reporteId}/confirmar`, {
+      const res = await fetchWithTimeout(`${API_CONFIG.baseUrl}/reportes/${encodeURIComponent(reporteId)}/votar`, {
         method: 'POST',
-        headers: authHeaders()
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          ...authHeaders()
+        },
+        body: JSON.stringify({ es_positivo: Boolean(esPositivo) })
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -530,19 +547,109 @@ const ApiService = (function () {
     } catch (err) {
       if (err.status) throw err;
       // Manejo local offline
-      let lista = CAMPUS_MOCK_DATA.reportes;
-      const guardados = localStorage.getItem('rsb_reportes_locales');
-      if (guardados) {
-        try { lista = JSON.parse(guardados); } catch (e) {}
+      let lista = getLocalReports() || [];
+      const index = lista.findIndex(r => r.id === reporteId);
+      if (index !== -1) {
+        const item = lista[index];
+        let conf = item.confianza || 75;
+        let pos = item.votosPositivos || item.confirmaciones || 1;
+        let neg = item.votosNegativos || 0;
+        if (esPositivo) {
+          pos += 1;
+          conf = Math.min(99, conf + 5);
+        } else {
+          neg += 1;
+          conf = Math.max(0, conf - 10);
+        }
+        if (conf <= 30) {
+          lista.splice(index, 1);
+          setLocalReports(lista);
+          return {
+            exito: true,
+            eliminado: true,
+            nuevoNivelConfianza: conf,
+            mensaje: "Reporte eliminado automáticamente debido a baja confiabilidad (<= 30%)."
+          };
+        }
+        item.votosPositivos = pos;
+        item.votosNegativos = neg;
+        item.confirmaciones = pos;
+        item.confianza = conf;
+        item.consideradoEnRuta = conf >= 90;
+        setLocalReports(lista);
+        return {
+          exito: true,
+          eliminado: false,
+          nuevoNivelConfianza: conf,
+          mensaje: "Voto registrado localmente.",
+          reporte: item
+        };
       }
+      return { exito: true, eliminado: false, nuevoNivelConfianza: 75 };
+    }
+  }
+
+  /**
+   * Vota por el nivel de afectación (severidad: leve, moderado, critico) para dimensionar su importancia.
+   */
+  async function votarAfectacionReporte(reporteId, nivelSeveridad) {
+    if (!sessionStorage.getItem(AUTH_TOKEN_KEY)) {
+      throw new Error("Inicia sesión para votar el nivel de afectación.");
+    }
+    try {
+      const res = await fetchWithTimeout(`${API_CONFIG.baseUrl}/reportes/${encodeURIComponent(reporteId)}/votar-afectacion`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          ...authHeaders()
+        },
+        body: JSON.stringify({ severidad: nivelSeveridad })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const error = new Error(data.detail || `HTTP error ${res.status}`);
+        error.status = res.status;
+        throw error;
+      }
+      return await res.json();
+    } catch (err) {
+      if (err.status) throw err;
+      // Manejo local offline
+      let lista = getLocalReports() || [];
       const item = lista.find(r => r.id === reporteId);
       if (item) {
-        item.confirmaciones += 1;
-        item.confianza = Math.min(99, item.confianza + 5);
-        localStorage.setItem('rsb_reportes_locales', JSON.stringify(lista));
+        if (!item.votosAfectacion) {
+          item.votosAfectacion = { leve: 0, moderado: 0, critico: 0 };
+          item.votosAfectacion[item.severidad || 'moderado'] = 1;
+        }
+        item.votosAfectacion[nivelSeveridad] = (item.votosAfectacion[nivelSeveridad] || 0) + 1;
+        let maxVotos = -1;
+        let mejorSev = item.severidad;
+        for (const [k, v] of Object.entries(item.votosAfectacion)) {
+          if (v > maxVotos) {
+            maxVotos = v;
+            mejorSev = k;
+          }
+        }
+        item.severidad = mejorSev;
+        setLocalReports(lista);
+        return {
+          exito: true,
+          nuevaSeveridad: mejorSev,
+          votosAfectacion: item.votosAfectacion,
+          reporte: item
+        };
       }
-      return { exito: true, nuevoNivelConfianza: item ? item.confianza : 90 };
+      return { exito: true, nuevaSeveridad: nivelSeveridad };
     }
+  }
+
+  /**
+   * Confirma un reporte de la comunidad para incrementar su confiabilidad.
+   */
+  async function confirmarReporte(reporteId) {
+    return votarReporte(reporteId, true);
   }
 
   /**
@@ -565,6 +672,8 @@ const ApiService = (function () {
     actualizarReporte,
     eliminarReporte,
     confirmarReporte,
+    votarReporte,
+    votarAfectacionReporte,
     isOffline
   };
 })();

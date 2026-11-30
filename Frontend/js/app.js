@@ -213,7 +213,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function refrescarReportes() {
     reportesCache = await ApiService.getReportes();
     renderizarListaReportes(reportesCache);
-    MapModule.renderReportes(reportesCache, handleConfirmarReporte);
+    MapModule.renderReportes(reportesCache, handleVotarReporte, handleVotarAfectacion);
   }
 
   function actualizarEstadoConexion() {
@@ -598,40 +598,100 @@ document.addEventListener('DOMContentLoaded', async () => {
       let badgeConfianzaClass = 'badge-confidence-high';
       if (rep.confianza < 80) badgeConfianzaClass = 'badge-confidence-mid';
       if (rep.confianza < 60) badgeConfianzaClass = 'badge-confidence-low';
-      const esPropietario = Boolean(usuarioActual && rep.esPropietario);
+      const esPropietario = Boolean(rep.esPropietario || (usuarioActual && (rep.creador_id === usuarioActual.id || rep.creadorNombre === usuarioActual.nombre)));
       const reporteId = escaparHTML(rep.id);
       const titulo = escaparHTML(rep.titulo);
-      const tipoSeveridad = escaparHTML(String(rep.severidad || '').toUpperCase());
+      const sevActual = String(rep.severidad || 'moderado').toLowerCase();
+      const tipoSeveridad = escaparHTML(sevActual.toUpperCase());
       const fecha = escaparHTML(rep.fechaActualizacion);
       const descripcion = escaparHTML(rep.descripcion);
       const confianza = escaparHTML(rep.confianza);
       const lat = escaparHTML(rep.coordenadas[0]);
       const lng = escaparHTML(rep.coordenadas[1]);
+      const creadorNombre = escaparHTML(rep.creadorNombre || 'Comunidad ULEAM');
+      const votosPos = rep.votosPositivos ?? rep.confirmaciones ?? 1;
+      const votosNeg = rep.votosNegativos ?? 0;
+      const votosAfect = rep.votosAfectacion || { leve: 0, moderado: 0, critico: 0 };
+      const consideradoRuta = rep.consideradoEnRuta || (Number(rep.confianza) >= 90);
 
       card.innerHTML = `
         <div class="item-header">
-          <h4 class="item-title">⚠️ ${titulo}</h4>
-          <span class="badge ${badgeConfianzaClass}">${confianza}% Confiabilidad</span>
+          <div style="display: flex; align-items: center; gap: 0.5rem; flex: 1;">
+            <h4 class="item-title">⚠️ ${titulo}</h4>
+          </div>
+          <div style="display: flex; align-items: center; gap: 0.4rem;">
+            <span class="badge ${badgeConfianzaClass}">${confianza}% Confiabilidad</span>
+            ${esPropietario ? `
+              <div class="report-owner-small-btns" aria-label="Acciones de reporte propio">
+                <button type="button" class="btn btn-secondary btn-xs btn-editar-reporte" data-id="${reporteId}" title="Editar mi reporte">✏️ Editar</button>
+                <button type="button" class="btn btn-danger btn-xs btn-eliminar-reporte" data-id="${reporteId}" title="Eliminar mi reporte">🗑️ Eliminar</button>
+              </div>
+            ` : ''}
+          </div>
         </div>
-        <div style="display: flex; gap: 0.5rem; align-items: center; margin: 0.2rem 0;">
-          <span class="badge badge-obstaculo">Severidad: ${tipoSeveridad}</span>
-          <span style="font-size: 0.75rem; color: var(--text-muted);">${fecha}</span>
+
+        <div class="report-author-meta">
+          <span>👤 <strong>Reportado por:</strong> ${creadorNombre}</span>
+          <span>•</span>
+          <span>📅 ${fecha}</span>
         </div>
-        <p style="font-size: 0.85rem; color: var(--text-main); margin: 0.3rem 0;">${descripcion}</p>
-        <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-          <button type="button" class="btn btn-secondary btn-sm btn-ubicar-reporte" data-lat="${lat}" data-lng="${lng}" style="flex:1;">
+
+        <div style="display: flex; gap: 0.4rem; align-items: center; margin: 0.25rem 0; flex-wrap: wrap;">
+          <span class="badge badge-obstaculo">Afectación: ${tipoSeveridad}</span>
+          ${consideradoRuta ? `
+            <span class="badge badge-confidence-high" title="Obstáculo validado con >=90% de confiabilidad que la IA evita en rutas peatonales">
+              🛣️ Evitado en rutas activas (90%+)
+            </span>
+          ` : `
+            <span class="badge badge-confidence-mid" title="Requiere al menos 90% de confiabilidad para desviar los trazados de rutas">
+              ⏳ Observación preliminar (&lt;90%)
+            </span>
+          `}
+        </div>
+
+        <p style="font-size: 0.85rem; color: var(--text-main); margin: 0.35rem 0;">
+          <strong>Razón:</strong> ${descripcion}
+        </p>
+
+        <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.4rem; display: flex; align-items: center; justify-content: space-between;">
+          <span>📍 <strong>Ubicación:</strong> ${String(lat).slice(0, 8)}, ${String(lng).slice(0, 9)}</span>
+          <button type="button" class="btn btn-secondary btn-xs btn-ubicar-reporte" data-lat="${lat}" data-lng="${lng}">
             📍 Ver en Mapa
           </button>
-          <button type="button" class="btn btn-primary btn-sm btn-confirmar-lista" data-id="${reporteId}" style="flex:1;" ${usuarioActual ? '' : 'disabled'}>
-            ${usuarioActual ? '👍 Confirmar (+5%)' : 'Inicia sesión para confirmar'}
-          </button>
         </div>
-        ${esPropietario ? `
-          <div class="report-owner-actions" aria-label="Acciones de tu reporte">
-            <button type="button" class="btn btn-secondary btn-sm btn-editar-reporte" data-id="${reporteId}">Editar</button>
-            <button type="button" class="btn btn-danger btn-sm btn-eliminar-reporte" data-id="${reporteId}">Eliminar</button>
+
+        <div style="margin-top: 0.4rem; border-top: 1px solid var(--border-color); padding-top: 0.4rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+            <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted);">
+              VALIDACIÓN DE VERACIDAD (¿ES REAL?):
+            </span>
           </div>
-        ` : ''}
+          <div style="display: flex; gap: 0.5rem;">
+            <button type="button" class="btn btn-vote-pos btn-sm btn-votar-positivo" data-id="${reporteId}" style="flex:1;" title="Votar a favor: El reporte es real (+5% confiabilidad, si llega a 90% desvía rutas)" ${usuarioActual ? '' : 'disabled'}>
+              👍 Es real (${votosPos})
+            </button>
+            <button type="button" class="btn btn-vote-neg btn-sm btn-votar-negativo" data-id="${reporteId}" style="flex:1;" title="Votar en contra: No existe (-10% confiabilidad, se elimina al llegar a 30%)" ${usuarioActual ? '' : 'disabled'}>
+              👎 Falso / No está (${votosNeg})
+            </button>
+          </div>
+        </div>
+
+        <div class="report-severity-voting">
+          <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); display: block;">
+            DIMENSIONAR IMPORTANCIA (VOTAR NIVEL DE AFECTACIÓN):
+          </span>
+          <div class="severity-chips-container">
+            <button type="button" class="btn-sev-chip chip-leve ${sevActual === 'leve' ? 'active-chip' : ''} btn-votar-sev" data-id="${reporteId}" data-sev="leve" title="Votar nivel Leve" ${usuarioActual ? '' : 'disabled'}>
+              🟢 Leve (${votosAfect.leve || 0})
+            </button>
+            <button type="button" class="btn-sev-chip chip-moderado ${sevActual === 'moderado' ? 'active-chip' : ''} btn-votar-sev" data-id="${reporteId}" data-sev="moderado" title="Votar nivel Moderado" ${usuarioActual ? '' : 'disabled'}>
+              🟡 Moderado (${votosAfect.moderado || 0})
+            </button>
+            <button type="button" class="btn-sev-chip chip-critico ${sevActual === 'critico' ? 'active-chip' : ''} btn-votar-sev" data-id="${reporteId}" data-sev="critico" title="Votar nivel Crítico" ${usuarioActual ? '' : 'disabled'}>
+              🔴 Crítico (${votosAfect.critico || 0})
+            </button>
+          </div>
+        </div>
       `;
 
       // Eventos
@@ -641,10 +701,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         A11yModule.announce(`Centrado en obstáculo: ${rep.titulo}`);
       };
 
-      const btnConf = card.querySelector('.btn-confirmar-lista');
-      btnConf.onclick = async () => {
-        await handleConfirmarReporte(rep.id);
-      };
+      const btnPos = card.querySelector('.btn-votar-positivo');
+      if (btnPos) {
+        btnPos.onclick = async () => {
+          await handleVotarReporte(rep.id, true);
+        };
+      }
+
+      const btnNeg = card.querySelector('.btn-votar-negativo');
+      if (btnNeg) {
+        btnNeg.onclick = async () => {
+          await handleVotarReporte(rep.id, false);
+        };
+      }
+
+      const btnsSev = card.querySelectorAll('.btn-votar-sev');
+      btnsSev.forEach(btn => {
+        btn.onclick = async () => {
+          const nivel = btn.getAttribute('data-sev');
+          await handleVotarAfectacion(rep.id, nivel);
+        };
+      });
 
       const btnEditar = card.querySelector('.btn-editar-reporte');
       if (btnEditar) {
@@ -708,23 +785,61 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function handleConfirmarReporte(reporteId) {
+  async function handleVotarReporte(reporteId, esPositivo) {
     if (!usuarioActual) {
       abrirAuth('login');
-      showToast("Inicia sesión para confirmar reportes comunitarios.", "info");
+      showToast("Inicia sesión para votar en los reportes comunitarios.", "info");
       return;
     }
 
     try {
-      const res = await ApiService.confirmarReporte(reporteId);
+      const res = await ApiService.votarReporte(reporteId, esPositivo);
       await refrescarReportes();
 
-      showToast(`¡Gracias! Confiabilidad actualizada a ${res.nuevoNivelConfianza}%`, "success");
-      A11yModule.announce("Reporte confirmado con éxito.");
+      if (res.eliminado) {
+        A11yModule.vibrateFeedback([150, 100, 150]);
+        showToast("⚠️ El reporte fue eliminado automáticamente por baja confiabilidad (<= 30%).", "warning");
+        A11yModule.announce("Reporte eliminado automáticamente debido a baja confiabilidad.");
+      } else {
+        A11yModule.vibrateFeedback([80]);
+        if (esPositivo) {
+          if (res.nuevoNivelConfianza >= 90) {
+            showToast(`¡Confiabilidad al ${res.nuevoNivelConfianza}%! Ahora la app traza rutas considerando este obstáculo en tiempo real.`, "success");
+          } else {
+            showToast(`Voto registrado a favor (+5%). Confiabilidad: ${res.nuevoNivelConfianza}%`, "success");
+          }
+        } else {
+          showToast(`Voto registrado en contra (-10%). Confiabilidad reducida a: ${res.nuevoNivelConfianza}%`, "info");
+        }
+        A11yModule.announce(`Voto registrado. Confiabilidad actual: ${res.nuevoNivelConfianza}%.`);
+      }
     } catch (err) {
-      console.error("Error al confirmar reporte:", err);
-      showToast(err.message || "No se pudo confirmar el reporte", "error");
+      console.error("Error al votar reporte:", err);
+      showToast(err.message || "No se pudo registrar tu voto.", "error");
     }
+  }
+
+  async function handleVotarAfectacion(reporteId, severidad) {
+    if (!usuarioActual) {
+      abrirAuth('login');
+      showToast("Inicia sesión para votar el nivel de afectación.", "info");
+      return;
+    }
+
+    try {
+      const res = await ApiService.votarAfectacionReporte(reporteId, severidad);
+      await refrescarReportes();
+      A11yModule.vibrateFeedback([80]);
+      showToast(`¡Voto registrado! Nivel de afectación consensuado: ${String(res.nuevaSeveridad).toUpperCase()}`, "success");
+      A11yModule.announce(`Nivel de afectación actualizado a ${res.nuevaSeveridad}.`);
+    } catch (err) {
+      console.error("Error al votar afectación:", err);
+      showToast(err.message || "No se pudo registrar tu calificación de afectación.", "error");
+    }
+  }
+
+  async function handleConfirmarReporte(reporteId) {
+    return handleVotarReporte(reporteId, true);
   }
 
   // ==========================================================================

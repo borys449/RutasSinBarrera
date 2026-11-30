@@ -8,6 +8,8 @@ from app.data.storage import (
     increment_obstaculo_confirmation,
     save_new_obstaculo,
     update_obstaculo,
+    votar_afectacion_obstaculo,
+    votar_veracidad_obstaculo,
 )
 from app.routes.auth import usuario_autenticado, usuario_opcional
 
@@ -42,7 +44,12 @@ class ReporteFrontend(BaseModel):
     fechaActualizacion: str
     confirmaciones: int
     confianza: int
+    votosPositivos: int = 1
+    votosNegativos: int = 0
+    votosAfectacion: Dict[str, int] = Field(default_factory=lambda: {"leve": 0, "moderado": 0, "critico": 0})
+    creadorNombre: str = "Comunidad ULEAM"
     esPropietario: bool = False
+    consideradoEnRuta: bool = False
 
 
 class ReporteBaseFrontend(BaseModel):
@@ -66,6 +73,30 @@ class ReporteActualizarFrontend(BaseModel):
 class ConfirmacionFrontend(BaseModel):
     exito: bool
     nuevoNivelConfianza: int
+
+
+class VotoVeracidadEntrada(BaseModel):
+    es_positivo: bool = True
+
+
+class VotoAfectacionEntrada(BaseModel):
+    severidad: str = Field(..., description="Nivel de afectación: 'leve', 'moderado', 'critico'")
+
+
+class RespuestaVotoVeracidad(BaseModel):
+    exito: bool
+    eliminado: bool = False
+    nuevoNivelConfianza: int
+    mensaje: str
+    reporte: Optional[ReporteFrontend] = None
+
+
+class RespuestaVotoAfectacion(BaseModel):
+    exito: bool
+    nuevaSeveridad: str
+    votosAfectacion: Dict[str, int]
+    mensaje: str
+    reporte: Optional[ReporteFrontend] = None
 
 
 @router.get("", response_model=List[Obstaculo])
@@ -127,6 +158,7 @@ def crear_reporte_frontend(
         "nivel_confianza": "75%",
         "ultima_actualizacion": date.today().isoformat(),
         "creador_id": _usuario["id"],
+        "creador_nombre": _usuario.get("nombre", "Usuario de la comunidad"),
     }
     guardado = save_new_obstaculo(datos)
     return {
@@ -177,6 +209,71 @@ def eliminar_reporte_frontend(
     return {"exito": True, "mensaje": "Reporte eliminado correctamente."}
 
 
+@reportes_router.post("/{reporte_id}/votar", response_model=RespuestaVotoVeracidad)
+def votar_veracidad_frontend(
+    reporte_id: str,
+    voto: VotoVeracidadEntrada,
+    usuario: Dict = Depends(usuario_autenticado),
+):
+    """
+    Permite a los usuarios votar positivamente o negativamente a un reporte.
+    - Positivo: aumenta confiabilidad (+5%).
+    - Negativo: reduce confiabilidad (-10%).
+    - Si la confiabilidad resultante cae a <= 30%, el reporte se elimina automáticamente.
+    """
+    obstaculo, fue_eliminado = votar_veracidad_obstaculo(
+        reporte_id, es_positivo=voto.es_positivo, user_id=usuario["id"]
+    )
+    if obstaculo is None and not fue_eliminado:
+        raise HTTPException(status_code=404, detail=f"No existe el reporte '{reporte_id}'")
+
+    if fue_eliminado:
+        return RespuestaVotoVeracidad(
+            exito=True,
+            eliminado=True,
+            nuevoNivelConfianza=obstaculo.get("confianza", 0) if obstaculo else 0,
+            mensaje="El reporte ha sido eliminado automáticamente debido a baja confiabilidad (<= 30%).",
+            reporte=None,
+        )
+
+    return RespuestaVotoVeracidad(
+        exito=True,
+        eliminado=False,
+        nuevoNivelConfianza=_extraer_confianza(obstaculo),
+        mensaje="Voto registrado exitosamente.",
+        reporte=_adaptar_obstaculo(obstaculo, usuario),
+    )
+
+
+@reportes_router.post("/{reporte_id}/votar-afectacion", response_model=RespuestaVotoAfectacion)
+def votar_afectacion_frontend(
+    reporte_id: str,
+    voto: VotoAfectacionEntrada,
+    usuario: Dict = Depends(usuario_autenticado),
+):
+    """
+    Permite a los usuarios votar por el nivel de afectación (leve, moderado, critico)
+    para dimensionar la importancia del reporte.
+    """
+    try:
+        obstaculo = votar_afectacion_obstaculo(
+            reporte_id, nivel_afectacion=voto.severidad, user_id=usuario["id"]
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    if obstaculo is None:
+        raise HTTPException(status_code=404, detail=f"No existe el reporte '{reporte_id}'")
+
+    return RespuestaVotoAfectacion(
+        exito=True,
+        nuevaSeveridad=obstaculo.get("severidad", "moderado"),
+        votosAfectacion=obstaculo.get("votos_afectacion", {}),
+        mensaje=f"Tu voto para nivel '{voto.severidad}' ha sido registrado.",
+        reporte=_adaptar_obstaculo(obstaculo, usuario),
+    )
+
+
 @reportes_router.post("/{reporte_id}/confirmar", response_model=ConfirmacionFrontend)
 def confirmar_reporte_frontend(
     reporte_id: str,
@@ -200,19 +297,37 @@ def _adaptar_obstaculo(
     if coordenadas is None:
         coordenadas = [obstaculo["lat"], obstaculo["lng"]]
 
+    confianza = _extraer_confianza(obstaculo)
+    votos_pos = int(obstaculo.get("votos_positivos", obstaculo.get("confirmaciones", 1)))
+    votos_neg = int(obstaculo.get("votos_negativos", 0))
+
+    votos_afectacion = obstaculo.get("votos_afectacion")
+    if not isinstance(votos_afectacion, dict):
+        sev = str(obstaculo.get("severidad", "moderado")).lower()
+        votos_afectacion = {"leve": 0, "moderado": 0, "critico": 0}
+        if sev in votos_afectacion:
+            votos_afectacion[sev] = 1
+        else:
+            votos_afectacion["moderado"] = 1
+
     return ReporteFrontend(
         id=obstaculo["id"],
         titulo=obstaculo.get("titulo") or titulo_mensaje or obstaculo.get("tipo", "obstaculo"),
         tipo=obstaculo.get("tipo", "otro"),
-        severidad=obstaculo.get("severidad", "sin_clasificar"),
+        severidad=obstaculo.get("severidad", "moderado"),
         descripcion=obstaculo.get("descripcion") or (descripcion_mensaje.strip() if separator else mensaje),
         coordenadas=coordenadas,
         fechaActualizacion=obstaculo.get("fechaActualizacion") or obstaculo.get("ultima_actualizacion", ""),
-        confirmaciones=int(obstaculo.get("confirmaciones", 0)),
-        confianza=_extraer_confianza(obstaculo),
+        confirmaciones=votos_pos,
+        confianza=confianza,
+        votosPositivos=votos_pos,
+        votosNegativos=votos_neg,
+        votosAfectacion=votos_afectacion,
+        creadorNombre=obstaculo.get("creador_nombre") or "Comunidad ULEAM",
         esPropietario=bool(
             usuario and obstaculo.get("creador_id") == usuario.get("id")
         ),
+        consideradoEnRuta=(confianza >= 90),
     )
 
 

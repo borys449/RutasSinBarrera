@@ -63,7 +63,12 @@ def calcular_ruta(solicitud: SolicitudRuta):
             detail=f"Perfil no válido: {perfil}"
         )
 
-    obstaculos = get_all_obstaculos()
+    todos_obstaculos = get_all_obstaculos()
+    # Los reportes de la comunidad solo trazan rutas evitando obstáculos si obtienen 90% o más de confiabilidad
+    obstaculos = [
+        obs for obs in todos_obstaculos
+        if _extraer_confianza_obs(obs) >= 90
+    ]
     try:
         resultado = calcular_ruta_accesible(
             origen=origen,
@@ -137,3 +142,12 @@ def _distancia_metros(punto_a: List[float], punto_b: List[float]) -> float:
         + math.cos(lat1) * math.cos(lat2) * math.sin(delta_lng / 2) ** 2
     )
     return radio_tierra_m * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def _extraer_confianza_obs(obstaculo: Dict[str, Any]) -> int:
+    conf = obstaculo.get("confianza")
+    if conf is not None:
+        return int(conf)
+    nivel = str(obstaculo.get("nivel_confianza", ""))
+    digits = "".join(char for char in nivel if char.isdigit())
+    return int(digits) if digits else 0
