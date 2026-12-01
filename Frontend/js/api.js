@@ -331,8 +331,9 @@ const ApiService = (function () {
       perfil_movilidad: perfilId
     };
 
+    let response;
     try {
-      const res = await fetchWithTimeout(`${API_CONFIG.baseUrl}/rutas/calcular`, {
+      response = await fetchWithTimeout(`${API_CONFIG.baseUrl}/rutas/calcular`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -340,15 +341,20 @@ const ApiService = (function () {
         },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-      const data = await res.json();
       API_CONFIG.isOfflineMode = false;
-      return data;
     } catch (err) {
       console.warn("Aviso: No se pudo conectar con el servicio de rutas.", err.message);
       API_CONFIG.isOfflineMode = true;
       throw new Error("No se puede calcular una ruta accesible sin el servicio de rutas; los caminos del campus aún no están verificados.");
     }
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.detail || `HTTP error ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data;
   }
 
   /**
@@ -520,7 +526,7 @@ const ApiService = (function () {
 
   /**
    * Vota a favor (positivo) o en contra (negativo) de un reporte de la comunidad.
-   * - Si obtiene 90%+ de confiabilidad, las rutas accesibles considerarán este obstáculo.
+   * - La severidad y ubicación del reporte se consideran al calcular rutas.
    * - Si cae a 30% o menos de confiabilidad, se elimina automáticamente.
    */
   async function votarReporte(reporteId, esPositivo) {
@@ -575,7 +581,7 @@ const ApiService = (function () {
         item.votosNegativos = neg;
         item.confirmaciones = pos;
         item.confianza = conf;
-        item.consideradoEnRuta = conf >= 90;
+        item.consideradoEnRuta = true;
         setLocalReports(lista);
         return {
           exito: true,

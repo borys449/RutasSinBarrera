@@ -8,7 +8,7 @@ Prototipo web de enrutamiento urbano accesible enfocado en el campus matriz de l
 
 ### Backend (`Backend/app/`)
 * **`Backend/app/data/campus_mock.json`**: Almacenar la base de datos inicial en formato JSON válido con los nodos del campus (puertas de acceso, facultades, puntos de referencia), obstáculos activos (escaleras, lomas empinadas, baches, rampas) y rutas accesibles predefinidas.
-* **`Backend/app/services/routing_ai.py`**: Implementar la lógica de selección de rutas según el perfil de accesibilidad (`silla_ruedas`, `discapacidad_visual`, `muletas`) y generar el texto explicativo (`explicacion_ia`) detallando qué barreras se evitaron o qué accesos se priorizaron.
+* **`Backend/app/services/routing_ai.py`**: Calcular rutas sobre la red peatonal local de OpenStreetMap con Dijkstra, evitando tramos afectados por reportes moderados/medios y críticos/severos y advirtiendo los leves.
 * **`Backend/app/routes/lugares.py`**: Exponer `GET /api/lugares` para devolver los puntos registrados del campus, permitiendo filtrar por `tipo` (`puerta`, `facultad`, `punto_interes`).
 * **`Backend/app/routes/rutas.py`**: Exponer `POST /api/rutas/calcular` recibiendo `origen`, `destino` y `perfil`, devolviendo coordenadas de ruta, alertas, nivel de confianza y fecha de actualización.
 * **`Backend/app/routes/reportes.py`**: Exponer `GET /api/obstaculos` y `POST /api/obstaculos` para consultar barreras vigentes y registrar nuevos reportes comunitarios persistiendo los cambios en `campus_mock.json`.
@@ -18,6 +18,8 @@ Prototipo web de enrutamiento urbano accesible enfocado en el campus matriz de l
 * Centralizar todas las peticiones `fetch()` hacia los endpoints del backend (`GET /api/lugares`, `POST /api/rutas/calcular`, `GET /api/obstaculos`, `POST /api/obstaculos`).
 * Implementar un **respaldo local (fallback offline)** con datos simulados en caso de que el servidor backend no esté levantado durante pruebas de interfaz o pérdida temporal de conexión.
 * Garantizar que los objetos devueltos al resto del frontend (`app.js` y `map.js`) respeten exactamente el contrato de datos acordado.
+
+La red peatonal de referencia está en `Backend/app/data/campus_footways.json`, descargada el 2026-11-30 de OpenStreetMap para el campus y su entorno inmediato (bbox `-80.749,-0.956,-80.742,-0.949`). © OpenStreetMap contributors, ODbL 1.0 ([atribución y licencia](https://www.openstreetmap.org/copyright)). La ruta sigue siendo experimental: hay que verificar en campo que los senderos estén conectados y sean accesibles.
 
 ---
 
@@ -87,7 +89,7 @@ Prototipo web de enrutamiento urbano accesible enfocado en el campus matriz de l
 El backend conserva `/api/obstaculos` para su contrato original y expone además los endpoints que consume `Frontend/js/api.js`:
 
 * `GET /api/lugares` devuelve `id`, `nombre`, `categoria`, `descripcion` y `coordenadas: [lat, lng]`. Los lugares almacenados como `puerta`, `facultad`, `biblioteca` y `punto_interes` se adaptan a las categorías del frontend.
-* `POST /api/rutas/calcular` acepta `{ "origen_id": "...", "destino_id": "...", "perfil_movilidad": "..." }` y devuelve `coordenadasRuta`, `explicacionIA`, `distancia`, `tiempoEstimado`, `barrerasEvitadas` y `pasos`. También acepta el formato anterior con objetos `origen` y `destino`.
+* `POST /api/rutas/calcular` acepta `{ "origen_id": "...", "destino_id": "...", "perfil_movilidad": "..." }` y devuelve `coordenadasRuta`, `explicacionIA`, `distancia`, `tiempoEstimado`, `barrerasEvitadas`, `alertasReportes` y `pasos`. Calcula en la red peatonal local y evita los tramos cercanos a reportes moderados/medios y críticos/severos cuando hay una ruta alternativa. Si no existe un recorrido libre, devuelve la opción con menos conflictos y avisa cuáles no pudo evitar. Los leves que coinciden con la ruta se incluyen como avisos. Si los puntos no se pueden conectar a la red local, usa el servicio peatonal externo como respaldo. También acepta el formato anterior con objetos `origen` y `destino`.
 * `GET /api/reportes` adapta los obstáculos al modelo del frontend e indica si el reporte pertenece a la cuenta autenticada. `POST /api/reportes` registra reportes y `POST /api/reportes/{id}/confirmar` incrementa su confiabilidad.
 * `PUT /api/reportes/{id}` actualiza el título, tipo, severidad y descripción del reporte propio; `DELETE /api/reportes/{id}` lo elimina. Ambas operaciones requieren autenticación y solo las puede realizar la cuenta que lo creó. La ubicación se conserva al editar.
 * Los perfiles `baja_vision`, `baston_andador` y `adulto_mayor` se traducen a los perfiles que entiende el motor actual. El cálculo de ruta es experimental y debe validarse en campo; no representa una red peatonal verificada.
@@ -134,7 +136,7 @@ Los puntos de encuentro y el C.A.C. se retiraron del mapa por no contar con un p
    ```
 3. Iniciar el servidor de desarrollo:
    ```bash
-   uvicorn app.main:app --reload
+   python -m uvicorn app.main:app --reload
    ```
 4. Verificar documentación interactiva de endpoints en el navegador:
    * `http://127.0.0.1:8000/docs`

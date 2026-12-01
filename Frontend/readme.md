@@ -14,6 +14,7 @@ Interfaz web moderna, intuitiva y accesible para el sistema inteligente de rutas
 2. **Cálculo de Rutas con IA Explicativa**:
    - Selección de perfil funcional (Silla de ruedas, Bastón/Andador, Baja visión, Adulto mayor, etc.).
    - Tarjeta con métricas de distancia, tiempo estimado y barreras evitadas.
+   - El cálculo utiliza una red peatonal local de OpenStreetMap y considera todos los reportes activos: evita los de severidad moderada/media y crítica/severa cuando hay una alternativa; si no hay una ruta libre, muestra la opción con menos conflictos y advierte cuáles no pudo evitar. Los reportes leves que coinciden con la ruta se muestran como advertencias.
    - Explicación contextual de la recomendación de la IA (ej. *"Se seleccionó esta ruta porque evita 2 tramos de escaleras críticas y utiliza rampas con pendiente menor al 5%"*).
    - El cálculo requiere el servicio de rutas; no se dibujan rutas simuladas cuando no hay conexión, porque los caminos accesibles no están verificados.
 

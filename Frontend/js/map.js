@@ -223,7 +223,6 @@ const MapModule = (function () {
       const votosNeg = rep.votosNegativos ?? 0;
       const votosAfect = rep.votosAfectacion || { leve: 0, moderado: 0, critico: 0 };
       const autor = rep.creadorNombre || 'Comunidad ULEAM';
-      const enRuta = rep.consideradoEnRuta || (rep.confianza >= 90);
 
       const popupHtml = `
         <div style="min-width: 230px; font-family: inherit;">
@@ -237,11 +236,9 @@ const MapModule = (function () {
             <span class="badge badge-obstaculo">
               Afectación: ${sev.toUpperCase()}
             </span>
-            ${enRuta ? `
-              <span class="badge badge-confidence-high">🛣️ Evitado en ruta (90%+)</span>
-            ` : `
-              <span class="badge badge-confidence-mid">⏳ Confiabilidad: ${rep.confianza}%</span>
-            `}
+            <span class="badge badge-confidence-mid">
+              ${sev === 'leve' ? '⚠️ Aviso si coincide con la ruta' : '🛣️ Se evita si coincide con la ruta'}
+            </span>
           </div>
           <p style="margin: 4px 0 6px 0; font-size: 0.8rem; color: #334155;">${rep.descripcion}</p>
           <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 6px;">

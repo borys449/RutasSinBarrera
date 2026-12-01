@@ -324,7 +324,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Alerta accesible y háptica
       A11yModule.vibrateFeedback([120, 80, 120]);
       A11yModule.announce(`Ruta calculada con éxito. Distancia: ${resultado.distancia}. ${resultado.explicacionIA}`);
-      showToast("Ruta calculada y trazada en el mapa", "success");
+      showToast(
+        resultado.alertasReportes?.length
+          ? `Ruta calculada con advertencias: ${resultado.alertasReportes.join('; ')}`
+          : "Ruta calculada y trazada en el mapa",
+        resultado.alertasReportes?.length ? "warning" : "success"
+      );
 
       // Si la preferencia de voz automática está activa, leer la explicación
       if (A11yModule.getPrefs().ttsEnabled) {
@@ -612,7 +617,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       const votosPos = rep.votosPositivos ?? rep.confirmaciones ?? 1;
       const votosNeg = rep.votosNegativos ?? 0;
       const votosAfect = rep.votosAfectacion || { leve: 0, moderado: 0, critico: 0 };
-      const consideradoRuta = rep.consideradoEnRuta || (Number(rep.confianza) >= 90);
 
       card.innerHTML = `
         <div class="item-header">
@@ -638,15 +642,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         <div style="display: flex; gap: 0.4rem; align-items: center; margin: 0.25rem 0; flex-wrap: wrap;">
           <span class="badge badge-obstaculo">Afectación: ${tipoSeveridad}</span>
-          ${consideradoRuta ? `
-            <span class="badge badge-confidence-high" title="Obstáculo validado con >=90% de confiabilidad que la IA evita en rutas peatonales">
-              🛣️ Evitado en rutas activas (90%+)
-            </span>
-          ` : `
-            <span class="badge badge-confidence-mid" title="Requiere al menos 90% de confiabilidad para desviar los trazados de rutas">
-              ⏳ Observación preliminar (&lt;90%)
-            </span>
-          `}
+          <span class="badge badge-confidence-mid" title="La severidad determina si se evita o se muestra como advertencia en la ruta">
+            ${sevActual === 'leve' ? '⚠️ Aviso si coincide con la ruta' : '🛣️ Se evita si coincide con la ruta'}
+          </span>
         </div>
 
         <p style="font-size: 0.85rem; color: var(--text-main); margin: 0.35rem 0;">
@@ -667,7 +665,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             </span>
           </div>
           <div style="display: flex; gap: 0.5rem;">
-            <button type="button" class="btn btn-vote-pos btn-sm btn-votar-positivo" data-id="${reporteId}" style="flex:1;" title="Votar a favor: El reporte es real (+5% confiabilidad, si llega a 90% desvía rutas)" ${usuarioActual ? '' : 'disabled'}>
+            <button type="button" class="btn btn-vote-pos btn-sm btn-votar-positivo" data-id="${reporteId}" style="flex:1;" title="Votar a favor: El reporte es real (+5% confiabilidad)" ${usuarioActual ? '' : 'disabled'}>
               👍 Es real (${votosPos})
             </button>
             <button type="button" class="btn btn-vote-neg btn-sm btn-votar-negativo" data-id="${reporteId}" style="flex:1;" title="Votar en contra: No existe (-10% confiabilidad, se elimina al llegar a 30%)" ${usuarioActual ? '' : 'disabled'}>
@@ -803,11 +801,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else {
         A11yModule.vibrateFeedback([80]);
         if (esPositivo) {
-          if (res.nuevoNivelConfianza >= 90) {
-            showToast(`¡Confiabilidad al ${res.nuevoNivelConfianza}%! Ahora la app traza rutas considerando este obstáculo en tiempo real.`, "success");
-          } else {
-            showToast(`Voto registrado a favor (+5%). Confiabilidad: ${res.nuevoNivelConfianza}%`, "success");
-          }
+          showToast(
+            `Voto registrado a favor (+5%). Confiabilidad: ${res.nuevoNivelConfianza}%. El reporte se considera al calcular rutas.`,
+            "success"
+          );
         } else {
           showToast(`Voto registrado en contra (-10%). Confiabilidad reducida a: ${res.nuevoNivelConfianza}%`, "info");
         }

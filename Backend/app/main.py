@@ -5,6 +5,8 @@ from app.routes.rutas import router as rutas_router
 from app.routes.reportes import reportes_router, router as obstaculos_router
 from app.routes.auth import router as auth_router
 
+import utils.transport
+import utils.session
 app = FastAPI(
     title="RutaSinBarreras API — Campus ULEAM Manta",
     description=(

@@ -139,33 +139,6 @@
   ],
   "obstaculos": [
     {
-      "titulo": "calle de la universidad",
-      "tipo": "acera_deteriorada",
-      "severidad": "leve",
-      "descripcion": "leve daño en las aceras que pueden ser perjudicial",
-      "mensaje": "calle de la universidad: leve daño en las aceras que pueden ser perjudicial",
-      "lat": -0.95205,
-      "lng": -80.74621,
-      "coordenadas": [
-        -0.95205,
-        -80.74621
-      ],
-      "confirmaciones": 2,
-      "votos_positivos": 2,
-      "votos_negativos": 0,
-      "votos_afectacion": {
-        "leve": 2,
-        "moderado": 0,
-        "critico": 0
-      },
-      "creador_id": 1,
-      "creador_nombre": "Ana Lopez",
-      "confianza": 80,
-      "nivel_confianza": "80%",
-      "ultima_actualizacion": "2026-11-19",
-      "id": "obs_1"
-    },
-    {
       "titulo": "tuberias",
       "tipo": "otro",
       "severidad": "critico",
@@ -219,6 +192,33 @@
       "votos_positivos": 15,
       "votos_negativos": 4,
       "fechaActualizacion": "2026-11-30"
+    },
+    {
+      "titulo": "calle cerrada",
+      "tipo": "otro",
+      "severidad": "critico",
+      "descripcion": "bloquearon esta calle totlamente por daños por las lluvias",
+      "mensaje": "calle cerrada: bloquearon esta calle totlamente por daños por las lluvias",
+      "lat": -0.95193,
+      "lng": -80.74615,
+      "coordenadas": [
+        -0.95193,
+        -80.74615
+      ],
+      "confirmaciones": 1,
+      "confianza": 75,
+      "nivel_confianza": "75%",
+      "ultima_actualizacion": "2026-11-30",
+      "creador_id": 1,
+      "creador_nombre": "Borys Jared Macias Lucas",
+      "id": "obs_1",
+      "votos_afectacion": {
+        "leve": 0,
+        "moderado": 0,
+        "critico": 1
+      },
+      "votos_positivos": 1,
+      "votos_negativos": 0
     }
   ]
 }

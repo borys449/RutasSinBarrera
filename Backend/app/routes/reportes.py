@@ -327,7 +327,7 @@ def _adaptar_obstaculo(
         esPropietario=bool(
             usuario and obstaculo.get("creador_id") == usuario.get("id")
         ),
-        consideradoEnRuta=(confianza >= 90),
+        consideradoEnRuta=True,
     )
 
 
