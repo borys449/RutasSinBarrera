@@ -53,6 +53,16 @@ const ApiService = (function () {
     }));
   }
 
+  function extractErrorMessage(data, status) {
+    if (!data) return `Error HTTP ${status}`;
+    if (typeof data.detail === 'string' && data.detail.trim()) return data.detail;
+    if (Array.isArray(data.detail) && data.detail.length > 0) {
+      const first = data.detail[0];
+      return first?.msg || `Error de validación (${status})`;
+    }
+    return `Error HTTP ${status}`;
+  }
+
   async function authRequest(path, options = {}) {
     const response = await fetchWithTimeout(`${API_CONFIG.baseUrl}${path}`, {
       ...options,
@@ -64,7 +74,7 @@ const ApiService = (function () {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = new Error(data.detail || `Error HTTP ${response.status}`);
+      const error = new Error(extractErrorMessage(data, response.status));
       error.status = response.status;
       throw error;
     }
@@ -162,8 +172,8 @@ const ApiService = (function () {
         id: "puerta_1",
         nombre: "Puerta 1 - Ingreso principal",
         categoria: "acceso",
-        descripcion: "Pin de Google Maps; condiciones de acceso por verificar en sitio.",
-        coordenadas: [-0.9549122, -80.7460422]
+        descripcion: "Ubicación verificada en el campus ULEAM.",
+        coordenadas: [-0.95455, -80.74606]
       },
       {
         id: "puerta_2",
@@ -269,6 +279,76 @@ const ApiService = (function () {
         categoria: "biblioteca",
         descripcion: "Pin de Google Maps; confirmar que sea la biblioteca buscada y verificar en sitio.",
         coordenadas: [-0.952776, -80.7462534]
+      },
+      {
+        id: "rampa_puerta_1",
+        nombre: "Rampa de acceso Puerta 1",
+        categoria: "rampa",
+        descripcion: "Rampa accesible verificada que conecta Puerta 1 con Plaza Cultural Centenario.",
+        coordenadas: [-0.95436, -80.74575]
+      }
+    ],
+
+    escaleras_base: [
+      {
+        id: "base_esc_1",
+        titulo: "Escaleras base ULEAM #1",
+        tipo: "escalera_sin_rampa",
+        severidad: "critico",
+        descripcion: "escalera",
+        coordenadas: [-0.95344, -80.74664],
+        confianza: 100,
+        es_base: true
+      },
+      {
+        id: "base_esc_2",
+        titulo: "Escaleras base ULEAM #2",
+        tipo: "escalera_sin_rampa",
+        severidad: "critico",
+        descripcion: "escaleras",
+        coordenadas: [-0.95389, -80.74567],
+        confianza: 100,
+        es_base: true
+      },
+      {
+        id: "base_esc_3",
+        titulo: "Escaleras base ULEAM #3",
+        tipo: "escalera_sin_rampa",
+        severidad: "critico",
+        descripcion: "escalera esacsac",
+        coordenadas: [-0.95217, -80.74618],
+        confianza: 100,
+        es_base: true
+      },
+      {
+        id: "base_esc_4",
+        titulo: "Escaleras base ULEAM #4",
+        tipo: "escalera_sin_rampa",
+        severidad: "critico",
+        descripcion: "escaleras en e",
+        coordenadas: [-0.95256, -80.74461],
+        confianza: 100,
+        es_base: true
+      },
+      {
+        id: "base_esc_5",
+        titulo: "Escaleras base ULEAM #5",
+        tipo: "escalera_sin_rampa",
+        severidad: "critico",
+        descripcion: "escaleras",
+        coordenadas: [-0.95287, -80.74412],
+        confianza: 100,
+        es_base: true
+      },
+      {
+        id: "base_esc_6",
+        titulo: "Escaleras base ULEAM #6",
+        tipo: "escalera_sin_rampa",
+        severidad: "critico",
+        descripcion: "escaleras",
+        coordenadas: [-0.95366, -80.74576],
+        confianza: 100,
+        es_base: true
       }
     ],
 
@@ -345,7 +425,7 @@ const ApiService = (function () {
     } catch (err) {
       console.warn("Aviso: No se pudo conectar con el servicio de rutas.", err.message);
       API_CONFIG.isOfflineMode = true;
-      throw new Error("No se puede calcular una ruta accesible sin el servicio de rutas; los caminos del campus aún no están verificados.");
+      throw new Error("No se puede calcular la ruta accesible porque el servicio de rutas no está disponible.");
     }
 
     if (!response.ok) {
@@ -355,6 +435,157 @@ const ApiService = (function () {
 
     const data = await response.json();
     return data;
+  }
+
+  function calcularDistanciaMetros(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function rumboCardinales(lat1, lng1, lat2, lng2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLng = toRad(lng2 - lng1);
+    const y = Math.sin(dLng) * Math.cos(toRad(lat2));
+    const x =
+      Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+      Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLng);
+    const brg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    const dirs = ['el norte', 'el noreste', 'el este', 'el sureste', 'el sur', 'el suroeste', 'el oeste', 'el noroeste'];
+    return dirs[Math.floor((brg + 22.5) / 45) % 8];
+  }
+
+  function evaluarAsistenteVozLocal({
+    posicionActual,
+    coordenadasRuta = [],
+    ultimoCheckpoint = 0,
+    guiaVoz = []
+  }) {
+    const [posLat, posLng] = posicionActual;
+    if (!coordenadasRuta.length) {
+      return {
+        exito: true,
+        estado: 'en_ruta',
+        tonoAudio: 'info',
+        correccionIA: 'No hay una ruta activa para evaluar.',
+        distanciaAlTrazadoM: 0,
+        distanciaRestanteM: 0,
+        checkpointActual: ultimoCheckpoint
+      };
+    }
+
+    const fin = coordenadasRuta[coordenadasRuta.length - 1];
+    const distDestino = calcularDistanciaMetros(posLat, posLng, fin[0], fin[1]);
+    if (distDestino <= 10) {
+      return {
+        exito: true,
+        estado: 'llegada',
+        tonoAudio: 'exito',
+        correccionIA: 'Has llegado a tu destino. Guía de voz finalizada.',
+        distanciaAlTrazadoM: 0,
+        distanciaRestanteM: 0,
+        checkpointActual: ultimoCheckpoint
+      };
+    }
+
+    let puntoCercano = coordenadasRuta[0];
+    let minDist = Infinity;
+    for (const pt of coordenadasRuta) {
+      const d = calcularDistanciaMetros(posLat, posLng, pt[0], pt[1]);
+      if (d < minDist) {
+        minDist = d;
+        puntoCercano = pt;
+      }
+    }
+
+    if (minDist > 18) {
+      const cardinal = rumboCardinales(posLat, posLng, puntoCercano[0], puntoCercano[1]);
+      return {
+        exito: true,
+        estado: 'desviado',
+        tonoAudio: 'alerta',
+        correccionIA: `Te has desviado ${Math.round(minDist)} metros de la ruta segura. Camina hacia ${cardinal} para retomar el trazado.`,
+        distanciaAlTrazadoM: Math.round(minDist),
+        distanciaRestanteM: Math.round(distDestino),
+        checkpointActual: ultimoCheckpoint
+      };
+    }
+
+    const siguienteCp = (guiaVoz || []).find((cp) => cp.indice > ultimoCheckpoint);
+    return {
+      exito: true,
+      estado: 'en_ruta',
+      tonoAudio: 'info',
+      audioPregrabado: siguienteCp?.textoAudioBase || null,
+      correccionIA: `Vas por el sendero correcto. Restan aproximadamente ${Math.round(distDestino)} metros hasta el destino.`,
+      distanciaAlTrazadoM: Math.round(minDist),
+      distanciaRestanteM: Math.round(distDestino),
+      checkpointActual: ultimoCheckpoint
+    };
+  }
+
+  /**
+   * Consulta a la IA de voz en vivo para obtener audio base o corrección según donde camina el usuario.
+   */
+  async function consultarAsistenteVoz({
+    posicionActual,
+    destinoId,
+    destino,
+    perfil,
+    coordenadasRuta,
+    ultimoCheckpoint = 0,
+    rumboUsuario = null,
+    guiaVoz = []
+  }) {
+    const payload = {
+      posicionActual,
+      destino_id: destinoId || null,
+      destino: destino || null,
+      perfil_movilidad: perfil || 'silla_ruedas',
+      coordenadasRuta: coordenadasRuta || [],
+      ultimoCheckpoint,
+      rumboUsuario
+    };
+
+    try {
+      const res = await fetchWithTimeout(`${API_CONFIG.baseUrl}/rutas/asistente-voz`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      API_CONFIG.isOfflineMode = false;
+      return await res.json();
+    } catch (err) {
+      console.warn("Aviso: Evaluando asistencia de voz en modo local:", err.message);
+      return evaluarAsistenteVozLocal({
+        posicionActual,
+        coordenadasRuta,
+        ultimoCheckpoint,
+        guiaVoz
+      });
+    }
+  }
+
+  async function getEscalerasBase() {
+    try {
+      const res = await fetchWithTimeout(`${API_CONFIG.baseUrl}/obstaculos/base`, {
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      console.warn("Aviso: Cargando escaleras base desde dataset local.", err.message);
+      return CAMPUS_MOCK_DATA.escaleras_base;
+    }
   }
 
   /**
@@ -672,7 +903,9 @@ const ApiService = (function () {
     obtenerUsuarioActual,
     cerrarSesion,
     getLugares,
+    getEscalerasBase,
     calcularRuta,
+    consultarAsistenteVoz,
     getReportes,
     crearReporte,
     actualizarReporte,

@@ -92,7 +92,7 @@
       <label class="form-label" for="login-correo">Correo electrónico</label>
       <input id="login-correo" class="form-control" type="email" autocomplete="email" maxlength="254" required>
       <label class="form-label" for="login-password">Contraseña</label>
-      <input id="login-password" class="form-control" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+      <input id="login-password" class="form-control" type="password" autocomplete="current-password" maxlength="128" required>
       <button type="submit" class="btn btn-primary btn-block">Iniciar sesión</button>
     </form>
 
@@ -299,6 +299,47 @@
                   <div class="metric-label">Barreras Evitadas</div>
                 </div>
               </div>
+            </article>
+
+            <!-- Tarjeta de Guía de Voz IA en Tiempo Real (Audio Base + Corrección Dinámica) -->
+            <article id="guia-voz-card" class="voice-guide-card" role="region" aria-label="Guía de voz asistida por inteligencia artificial">
+              <div class="voice-guide-header">
+                <span class="voice-guide-badge">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15a.998.998 0 0 0-.98-.85c-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/>
+                  </svg>
+                  Guía de Voz IA
+                </span>
+                <span id="guia-voz-estado" class="voice-guide-status">Lista para iniciar</span>
+              </div>
+
+              <div class="voice-guide-caption" aria-live="assertive">
+                <p id="guia-voz-mensaje" class="voice-guide-text">
+                  Activa el audio base del recorrido o inicia la guía en vivo para que la IA corrija tus pasos mientras caminas.
+                </p>
+                <div class="voice-guide-meta">
+                  <span id="guia-voz-modo">Modo: Audio base + IA correctiva</span>
+                  <span id="guia-voz-restante"></span>
+                </div>
+              </div>
+
+              <div class="voice-guide-actions">
+                <button type="button" id="btn-guia-audio-base" class="btn btn-secondary btn-sm">
+                  <span>🔊 Audio Base</span>
+                </button>
+                <button type="button" id="btn-guia-gps" class="btn btn-primary btn-sm">
+                  <span>🎙️ Iniciar Guía GPS</span>
+                </button>
+                <button type="button" id="btn-guia-simular" class="btn btn-secondary btn-sm">
+                  <span>🚶 Simular Caminata</span>
+                </button>
+                <button type="button" id="btn-guia-desvio" class="btn btn-danger btn-sm">
+                  <span>↪️ Probar Desvío</span>
+                </button>
+              </div>
+              <p class="voice-guide-tip">
+                Durante la guía simulada puedes hacer clic en el mapa o arrastrar el marcador 🚶 para probar cómo la IA corrige tu ruta en tiempo real.
+              </p>
             </article>
 
             <!-- Lista de Pasos e Instrucciones Accesibles -->

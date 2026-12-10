@@ -2,8 +2,11 @@ import math
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Dict, List, Optional, Any
-from app.data.storage import get_all_obstaculos, get_all_lugares
-from app.services.routing_ai import calcular_ruta_accesible
+from app.data.storage import get_all_lugares, get_obstaculos_para_ruta
+from app.services.routing_ai import (
+    calcular_ruta_accesible,
+    evaluar_progreso_y_corregir_voz,
+)
 
 router = APIRouter(prefix="/api/rutas", tags=["Rutas"])
 
@@ -24,6 +27,16 @@ class SolicitudRuta(BaseModel):
     perfil: Optional[str] = None
 
 
+class PuntoGuiaVoz(BaseModel):
+    indice: int
+    tipo: str
+    coordenadas: List[float]
+    distanciaDesdeInicioM: float
+    distanciaTramoM: float
+    rumboGrados: float
+    textoAudioBase: str
+
+
 class RespuestaRutaFrontend(BaseModel):
     exito: bool
     origen: str
@@ -36,6 +49,33 @@ class RespuestaRutaFrontend(BaseModel):
     barrerasEvitadas: int
     alertasReportes: List[str]
     pasos: List[str]
+    guiaVoz: List[PuntoGuiaVoz] = []
+
+
+class SolicitudAsistenteVoz(BaseModel):
+    posicionActual: List[float]
+    destino_id: Optional[str] = None
+    destino: Optional[PuntoCoordenada] = None
+    perfil_movilidad: Optional[str] = None
+    perfil: Optional[str] = None
+    coordenadasRuta: List[List[float]] = []
+    ultimoCheckpoint: int = 0
+    rumboUsuario: Optional[float] = None
+
+
+class RespuestaAsistenteVoz(BaseModel):
+    exito: bool = True
+    estado: str
+    tonoAudio: str
+    audioPregrabado: Optional[str] = None
+    correccionIA: str
+    distanciaAlTrazadoM: float
+    distanciaRestanteM: float
+    checkpointActual: int
+    barreraCercana: Optional[str] = None
+    rutaRecalculada: Optional[List[List[float]]] = None
+    nuevosPasos: Optional[List[str]] = None
+    nuevaGuiaVoz: Optional[List[PuntoGuiaVoz]] = None
 
 
 @router.post("/calcular", response_model=RespuestaRutaFrontend)
@@ -51,12 +91,12 @@ def calcular_ruta(solicitud: SolicitudRuta):
     perfil = (solicitud.perfil_movilidad or solicitud.perfil or "silla_ruedas").strip().lower()
     perfiles_motor = {
         "silla_ruedas": "silla_ruedas",
-        "baja_vision": "discapacidad_visual",
-        "discapacidad_visual": "discapacidad_visual",
-        "baston_andador": "muletas",
-        "adulto_mayor": "muletas",
-        "muletas": "muletas",
-        "estandar": "estandar"
+        "baja_vision": "baja_vision",
+        "discapacidad_visual": "baja_vision",
+        "baston_andador": "baston_andador",
+        "adulto_mayor": "adulto_mayor",
+        "muletas": "baston_andador",
+        "estandar": "estandar",
     }
     if perfil not in perfiles_motor:
         raise HTTPException(
@@ -64,13 +104,14 @@ def calcular_ruta(solicitud: SolicitudRuta):
             detail=f"Perfil no válido: {perfil}"
         )
 
-    obstaculos = get_all_obstaculos()
+    perfil_canonico = perfiles_motor[perfil]
+    obstaculos = get_obstaculos_para_ruta(min_confianza=90)
     try:
         resultado = calcular_ruta_accesible(
             origen=origen,
             destino=destino,
-            perfil=perfiles_motor[perfil],
-            obstaculos=obstaculos
+            perfil=perfil_canonico,
+            obstaculos=obstaculos,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
@@ -80,9 +121,15 @@ def calcular_ruta(solicitud: SolicitudRuta):
         _distancia_metros(inicio, fin)
         for inicio, fin in zip(coordenadas, coordenadas[1:])
     )
-    minutos = max(1, math.ceil(distancia_m / 60))
+    velocidad_m_min = float(resultado.get("velocidad_m_min", 60.0))
+    minutos = max(1, math.ceil(distancia_m / velocidad_m_min))
     nombre_origen = origen.get("nombre") or origen.get("id") or "Origen"
     nombre_destino = destino.get("nombre") or destino.get("id") or "Destino"
+    pasos = resultado.get("pasos") or [
+        f"Inicio: {nombre_origen}.",
+        "Sigue el trazado recomendado en el mapa y verifica las condiciones del camino en sitio.",
+        f"Destino: {nombre_destino}.",
+    ]
 
     return RespuestaRutaFrontend(
         exito=True,
@@ -90,19 +137,71 @@ def calcular_ruta(solicitud: SolicitudRuta):
         destino=nombre_destino,
         perfil=perfil,
         coordenadasRuta=coordenadas,
-        explicacionIA=(
-            f"{resultado['explicacion_ia']} "
-            "El trazado es experimental y debe validarse en campo; no representa una ruta peatonal verificada."
-        ),
+        explicacionIA=resultado["explicacion_ia"],
         distancia=f"{round(distancia_m)} m",
         tiempoEstimado=f"{minutos} min aprox.",
         barrerasEvitadas=len(resultado["obstaculos_evitados"]),
         alertasReportes=resultado["alertas_reportes"],
-        pasos=[
-            f"Inicio: {nombre_origen}.",
-            "Sigue el trazado experimental del mapa y verifica las condiciones del camino en sitio.",
-            f"Destino: {nombre_destino}."
-        ]
+        pasos=pasos,
+        guiaVoz=resultado.get("guia_voz", []),
+    )
+
+
+@router.post("/asistente-voz", response_model=RespuestaAsistenteVoz)
+def asistir_voz_en_ruta(solicitud: SolicitudAsistenteVoz):
+    """
+    Asistente de voz guiado por IA en tiempo real:
+    Combina el guion de audio base del trazado con correcciones dinámicas
+    según la ubicación actual del caminante y las escaleras/barreras cercanas.
+    """
+    if len(solicitud.posicionActual) < 2:
+        raise HTTPException(status_code=422, detail="Se requiere posicionActual [lat, lng].")
+
+    lugares = get_all_lugares()
+    if solicitud.destino_id or solicitud.destino:
+        destino = _resolver_punto(solicitud.destino_id, solicitud.destino, lugares, "destino")
+    elif solicitud.coordenadasRuta:
+        ultimo = solicitud.coordenadasRuta[-1]
+        destino = {"nombre": "tu destino", "lat": ultimo[0], "lng": ultimo[1]}
+    else:
+        raise HTTPException(status_code=422, detail="Se requiere un destino o coordenadasRuta.")
+
+    perfil = (solicitud.perfil_movilidad or solicitud.perfil or "silla_ruedas").strip().lower()
+    perfiles_motor = {
+        "silla_ruedas": "silla_ruedas",
+        "baja_vision": "baja_vision",
+        "discapacidad_visual": "baja_vision",
+        "baston_andador": "baston_andador",
+        "adulto_mayor": "adulto_mayor",
+        "muletas": "baston_andador",
+        "estandar": "estandar",
+    }
+    perfil_canonico = perfiles_motor.get(perfil, "silla_ruedas")
+    obstaculos = get_obstaculos_para_ruta(min_confianza=90)
+
+    evaluacion = evaluar_progreso_y_corregir_voz(
+        posicion_actual=solicitud.posicionActual,
+        coordenadas_ruta=solicitud.coordenadasRuta,
+        destino=destino,
+        perfil=perfil_canonico,
+        obstaculos=obstaculos,
+        ultimo_checkpoint=solicitud.ultimoCheckpoint,
+        rumbo_usuario=solicitud.rumboUsuario,
+    )
+
+    return RespuestaAsistenteVoz(
+        exito=True,
+        estado=evaluacion["estado"],
+        tonoAudio=evaluacion["tono_audio"],
+        audioPregrabado=evaluacion.get("audio_pregrabado"),
+        correccionIA=evaluacion["correccion_ia"],
+        distanciaAlTrazadoM=evaluacion["distancia_al_trazado_m"],
+        distanciaRestanteM=evaluacion["distancia_restante_m"],
+        checkpointActual=evaluacion["checkpoint_actual"],
+        barreraCercana=evaluacion.get("barrera_cercana"),
+        rutaRecalculada=evaluacion.get("ruta_recalculada"),
+        nuevosPasos=evaluacion.get("nuevos_pasos"),
+        nuevaGuiaVoz=evaluacion.get("nueva_guia_voz"),
     )
 
 

@@ -9,10 +9,14 @@
 const MapModule = (function () {
   let map = null;
   let layerLugares = null;
+  let layerEscalerasBase = null;
   let layerReportes = null;
   let layerRuta = null;
+  let layerGuiaVoz = null;
   let markerUbicacion = null;
+  let markerCaminante = null;
   let markerClickTemporal = null;
+  let guidanceClickCallback = null;
 
   // Punto de referencia del campus principal de ULEAM en Manta
   const CAMPUS_CENTER = [-0.9527, -80.7452];
@@ -75,8 +79,10 @@ const MapModule = (function () {
 
     // Inicializar grupos de capas
     layerLugares = L.layerGroup().addTo(map);
+    layerEscalerasBase = L.layerGroup().addTo(map);
     layerReportes = L.layerGroup().addTo(map);
     layerRuta = L.layerGroup().addTo(map);
+    layerGuiaVoz = L.layerGroup().addTo(map);
 
     // Oyente para clics en el mapa
     map.on('click', handleMapClick);
@@ -117,6 +123,11 @@ const MapModule = (function () {
 
       markerClickTemporal.bindPopup("<b>Ubicación seleccionada para reporte</b><br>Arrastra este marcador para ajustar la posición precisa.").openPopup();
       A11yModule.announce(`Coordenadas fijadas en el mapa: ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+      return;
+    }
+
+    if (typeof guidanceClickCallback === 'function') {
+      guidanceClickCallback(lat, lng);
     }
   }
 
@@ -196,6 +207,37 @@ const MapModule = (function () {
       });
 
       layerLugares.addLayer(marker);
+    });
+  }
+
+  /**
+   * Renderiza los puntos base permanentes de escaleras en el campus ULEAM.
+   */
+  function renderEscalerasBase(escaleras) {
+    if (!layerEscalerasBase) return;
+    layerEscalerasBase.clearLayers();
+
+    (escaleras || []).forEach(esc => {
+      const marker = L.marker(esc.coordenadas, {
+        icon: crearIconoAccesible('#991b1b', '🪜', `${esc.titulo} (Escalera base)`),
+        title: esc.titulo
+      });
+
+      const popupHtml = `
+        <div style="min-width: 210px; font-family: inherit;">
+          <h4 style="margin: 0 0 4px 0; font-size: 0.95rem; color: #991b1b;">🪜 ${esc.titulo}</h4>
+          <span class="badge badge-confidence-high" style="display:inline-block; margin-bottom:6px;">
+            Punto base verificado (100%)
+          </span>
+          <p style="margin: 0 0 6px 0; font-size: 0.8rem; color: #334155;">${esc.descripcion}</p>
+          <div style="font-size: 0.72rem; color: #64748b;">
+            Evitada automáticamente en rutas para silla de ruedas, adulto mayor, bastón y baja visión.
+          </div>
+        </div>
+      `;
+
+      marker.bindPopup(popupHtml);
+      layerEscalerasBase.addLayer(marker);
     });
   }
 
@@ -372,12 +414,82 @@ const MapModule = (function () {
   }
 
   /**
+   * Actualiza el marcador en vivo de la persona guiada por IA y permite arrastrarlo en pruebas.
+   */
+  function actualizarPosicionGuia(lat, lng, estado = 'en_ruta', mensaje = '', onWalkerDrag = null) {
+    if (!map || !layerGuiaVoz) return;
+
+    const colorPorEstado = {
+      en_ruta: '#0284c7',
+      proximo_giro: '#2563eb',
+      desviado: '#d97706',
+      recalculado: '#7c3aed',
+      alerta_barrera: '#dc2626',
+      llegada: '#16a34a'
+    };
+    const iconoPorEstado = {
+      en_ruta: '🚶',
+      proximo_giro: '↪️',
+      desviado: '⚠️',
+      recalculado: '🔄',
+      alerta_barrera: '🪜',
+      llegada: '🏁'
+    };
+
+    const color = colorPorEstado[estado] || '#0284c7';
+    const icono = iconoPorEstado[estado] || '🚶';
+    const divIcon = crearIconoAccesible(color, icono, 'Posición actual en guía de voz');
+
+    if (!markerCaminante) {
+      markerCaminante = L.marker([lat, lng], {
+        icon: divIcon,
+        draggable: typeof onWalkerDrag === 'function',
+        zIndexOffset: 1000
+      });
+      if (typeof onWalkerDrag === 'function') {
+        markerCaminante.on('dragend', (ev) => {
+          const pos = ev.target.getLatLng();
+          onWalkerDrag(pos.lat, pos.lng);
+        });
+      }
+      layerGuiaVoz.addLayer(markerCaminante);
+    } else {
+      markerCaminante.setLatLng([lat, lng]);
+      markerCaminante.setIcon(divIcon);
+      if (markerCaminante.dragging) {
+        if (typeof onWalkerDrag === 'function') {
+          markerCaminante.dragging.enable();
+        } else {
+          markerCaminante.dragging.disable();
+        }
+      }
+    }
+
+    if (mensaje) {
+      markerCaminante.bindPopup(`<b>Guía IA (${estado.replace('_', ' ').toUpperCase()})</b><br>${mensaje}`);
+    }
+  }
+
+  function limpiarPosicionGuia() {
+    if (layerGuiaVoz) {
+      layerGuiaVoz.clearLayers();
+    }
+    markerCaminante = null;
+  }
+
+  function setGuidanceClickHandler(callback) {
+    guidanceClickCallback = typeof callback === 'function' ? callback : null;
+  }
+
+  /**
    * Limpia el trazado de la ruta activa en el mapa.
    */
   function limpiarRuta() {
     if (layerRuta) {
       layerRuta.clearLayers();
     }
+    limpiarPosicionGuia();
+    guidanceClickCallback = null;
     const btnLimpiar = document.getElementById('btn-mapa-limpiar-ruta');
     if (btnLimpiar) btnLimpiar.style.display = 'none';
     
@@ -436,9 +548,13 @@ const MapModule = (function () {
   return {
     init,
     renderLugares,
+    renderEscalerasBase,
     renderReportes,
     trazarRuta,
     limpiarRuta,
+    actualizarPosicionGuia,
+    limpiarPosicionGuia,
+    setGuidanceClickHandler,
     centrarEn,
     localizarUsuario
   };

@@ -19,6 +19,9 @@ const A11yModule = (function () {
   const FONT_LEVELS = ['sm', 'md', 'lg', 'xl'];
   let currentUtterance = null;
   let currentlyHighlightedEl = null;
+  let audioCtx = null;
+  let lastSpokenText = '';
+  let lastSpokenAt = 0;
 
   /**
    * Inicializa la configuración de accesibilidad recuperando preferencias guardadas.
@@ -186,21 +189,89 @@ const A11yModule = (function () {
     }
   }
 
+  function selectSpanishVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    return (
+      voices.find(v => /^es-(EC|419|CO|PE|MX)/i.test(v.lang)) ||
+      voices.find(v => /^es/i.test(v.lang)) ||
+      null
+    );
+  }
+
+  /**
+   * Reproduce tonos cortos de guía accesibles (Web Audio API) como señales de audio base.
+   */
+  function playAudioCue(cueType = 'info') {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    try {
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+
+      const patterns = {
+        start: [[523.25, 0.09, 'sine'], [659.25, 0.14, 'sine']],
+        giro: [[587.33, 0.08, 'triangle'], [783.99, 0.12, 'triangle']],
+        turn: [[587.33, 0.08, 'triangle'], [783.99, 0.12, 'triangle']],
+        alerta: [[440.0, 0.11, 'sawtooth'], [349.23, 0.16, 'sawtooth']],
+        alert: [[440.0, 0.11, 'sawtooth'], [349.23, 0.16, 'sawtooth']],
+        exito: [[523.25, 0.08, 'sine'], [659.25, 0.08, 'sine'], [783.99, 0.18, 'sine']],
+        success: [[523.25, 0.08, 'sine'], [659.25, 0.08, 'sine'], [783.99, 0.18, 'sine']],
+        info: [[587.33, 0.07, 'sine']]
+      };
+
+      const notes = patterns[cueType] || patterns.info;
+      let startAt = audioCtx.currentTime;
+
+      notes.forEach(([freq, duration, wave]) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, startAt);
+        gain.gain.setValueAtTime(0.001, startAt);
+        gain.gain.exponentialRampToValueAtTime(0.08, startAt + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + duration + 0.01);
+        startAt += duration + 0.03;
+      });
+    } catch (err) {
+      console.warn("No se pudo reproducir tono guía:", err);
+    }
+  }
+
   /**
    * Síntesis de voz (Web Speech API) con resaltado visual del elemento.
    */
-  function speak(text, elementToHighlight = null) {
+  function speak(text, elementToHighlight = null, onEndCallback = null) {
     if (!('speechSynthesis' in window)) {
       console.warn("La síntesis de voz no es soportada por este navegador.");
+      if (typeof onEndCallback === 'function') onEndCallback();
       return;
     }
 
     stopSpeaking();
 
-    if (!text || typeof text !== 'string') return;
+    if (!text || typeof text !== 'string') {
+      if (typeof onEndCallback === 'function') onEndCallback();
+      return;
+    }
 
     currentUtterance = new SpeechSynthesisUtterance(text);
-    currentUtterance.lang = 'es-ES';
+    const voice = selectSpanishVoice();
+    if (voice) {
+      currentUtterance.voice = voice;
+      currentUtterance.lang = voice.lang;
+    } else {
+      currentUtterance.lang = 'es-ES';
+    }
     currentUtterance.rate = prefs.ttsSpeed || 1.0;
     currentUtterance.pitch = 1.0;
 
@@ -212,13 +283,44 @@ const A11yModule = (function () {
 
     currentUtterance.onend = () => {
       clearHighlight();
+      if (typeof onEndCallback === 'function') onEndCallback();
     };
 
     currentUtterance.onerror = () => {
       clearHighlight();
+      if (typeof onEndCallback === 'function') onEndCallback();
     };
 
+    lastSpokenText = text;
+    lastSpokenAt = Date.now();
     window.speechSynthesis.speak(currentUtterance);
+  }
+
+  /**
+   * Emite señal sonora + voz para la navegación guiada en vivo, evitando repeticiones seguidas.
+   */
+  function speakGuidance(text, options = {}) {
+    const {
+      cueType = 'info',
+      priority = 'normal',
+      elementToHighlight = null,
+      onEnd = null
+    } = options;
+
+    if (!text) return;
+    const now = Date.now();
+    if (priority !== 'high' && text === lastSpokenText && now - lastSpokenAt < 5000) {
+      return;
+    }
+
+    playAudioCue(cueType);
+    if (cueType === 'alerta' || cueType === 'alert') {
+      vibrateObstacleAlert();
+    } else if (cueType === 'giro' || cueType === 'turn') {
+      vibrateFeedback([100, 60, 100]);
+    }
+
+    speak(text, elementToHighlight, onEnd);
   }
 
   /**
@@ -280,6 +382,8 @@ const A11yModule = (function () {
     toggleHighContrast,
     toggleTts,
     speak,
+    speakGuidance,
+    playAudioCue,
     stopSpeaking,
     vibrateFeedback,
     vibrateObstacleAlert,

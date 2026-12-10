@@ -5,6 +5,7 @@ from typing import Dict, List, Optional, Tuple
 from app.data.storage import (
     delete_obstaculo,
     get_all_obstaculos,
+    get_escaleras_base,
     increment_obstaculo_confirmation,
     save_new_obstaculo,
     update_obstaculo,
@@ -106,6 +107,14 @@ def listar_obstaculos():
     vigentes en el campus ULEAM.
     """
     return get_all_obstaculos()
+
+
+@router.get("/base", response_model=List[ReporteFrontend])
+def listar_escaleras_base():
+    """
+    Devuelve los puntos base permanentes de escaleras verificadas en el campus ULEAM.
+    """
+    return [_adaptar_obstaculo(esc) for esc in get_escaleras_base()]
 
 
 @router.post("", response_model=Obstaculo, status_code=status.HTTP_201_CREATED)

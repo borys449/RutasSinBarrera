@@ -11,9 +11,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   let lugaresCache = [];
   let reportesCache = [];
   let ultimaRutaCalculada = null;
+  let ultimoDestinoRutaId = null;
+  let ultimoPerfilRutaId = 'silla_ruedas';
   let usuarioActual = null;
   let reporteEnEdicion = null;
   let abrirAuth = () => {};
+
+  const guiaVozState = {
+    modo: null, // 'audio_base' | 'gps' | 'simulacion' | null
+    watchId: null,
+    simTimer: null,
+    simPoints: [],
+    simIdx: 0,
+    audioBaseIdx: 0,
+    audioBaseActivo: false,
+    ultimoCheckpoint: 0,
+    lastRoutineVoiceAt: 0,
+    evaluando: false,
+    posicionActual: null,
+    rumbo: null
+  };
 
   // Elementos DOM Principales
   const tabButtons = document.querySelectorAll('.tab-btn');
@@ -31,6 +48,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const listaPasosRuta = document.getElementById('lista-pasos-ruta');
   const btnLeerExplicacion = document.getElementById('btn-leer-explicacion-ia');
   const btnLeerPasos = document.getElementById('btn-leer-todos-pasos');
+  const guiaVozEstado = document.getElementById('guia-voz-estado');
+  const guiaVozMensaje = document.getElementById('guia-voz-mensaje');
+  const guiaVozModo = document.getElementById('guia-voz-modo');
+  const guiaVozRestante = document.getElementById('guia-voz-restante');
+  const btnGuiaAudioBase = document.getElementById('btn-guia-audio-base');
+  const btnGuiaGps = document.getElementById('btn-guia-gps');
+  const btnGuiaSimular = document.getElementById('btn-guia-simular');
+  const btnGuiaDesvio = document.getElementById('btn-guia-desvio');
   const listaLugares = document.getElementById('lista-lugares');
   const filtroCategoria = document.getElementById('filtro-categoria-lugares');
   const inputBuscarLugar = document.getElementById('buscar-lugar');
@@ -198,7 +223,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       );
 
-      // 2. Cargar Reportes Comunitarios
+      // 2. Cargar Escaleras Base y Reportes Comunitarios
+      const escalerasBase = await ApiService.getEscalerasBase();
+      MapModule.renderEscalerasBase(escalerasBase);
       await refrescarReportes();
 
       // 3. Actualizar indicador de estado de conexión
@@ -294,8 +321,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     `;
 
     try {
+      detenerGuiaVoz(true);
       const resultado = await ApiService.calcularRuta(origenId, destinoId, perfilId);
       ultimaRutaCalculada = resultado;
+      ultimoDestinoRutaId = destinoId;
+      ultimoPerfilRutaId = perfilId;
 
       // Dibujar ruta en el mapa
       MapModule.trazarRuta(resultado.coordenadasRuta);
@@ -307,16 +337,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       metricaBarreras.textContent = `${resultado.barrerasEvitadas} evitadas`;
 
       // Renderizar pasos
-      listaPasosRuta.innerHTML = '';
-      resultado.pasos.forEach((paso, idx) => {
-        const li = document.createElement('li');
-        li.className = 'step-item';
-        li.innerHTML = `
-          <span class="step-num" aria-hidden="true">${idx + 1}</span>
-          <span>${paso}</span>
-        `;
-        listaPasosRuta.appendChild(li);
-      });
+      renderizarPasosRuta(resultado.pasos);
+      reiniciarPanelGuiaVoz(resultado);
 
       resultadoRutaContainer.style.display = 'flex';
       actualizarEstadoConexion();
@@ -331,9 +353,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         resultado.alertasReportes?.length ? "warning" : "success"
       );
 
-      // Si la preferencia de voz automática está activa, leer la explicación
+      // Si la preferencia de voz automática está activa, leer la explicación o el inicio de guía
       if (A11yModule.getPrefs().ttsEnabled) {
-        A11yModule.speak(resultado.explicacionIA, textoExplicacionIA);
+        const primerAudio = resultado.guiaVoz?.[0]?.textoAudioBase || resultado.explicacionIA;
+        A11yModule.speakGuidance(primerAudio, {
+          cueType: 'start',
+          priority: 'normal',
+          elementToHighlight: textoExplicacionIA
+        });
       }
 
     } catch (err) {
@@ -344,6 +371,437 @@ document.addEventListener('DOMContentLoaded', async () => {
       btnCalcularRuta.innerHTML = textoOriginalBoton;
     }
   });
+
+  function renderizarPasosRuta(pasos) {
+    listaPasosRuta.innerHTML = '';
+    (pasos || []).forEach((paso, idx) => {
+      const li = document.createElement('li');
+      li.className = 'step-item';
+      li.innerHTML = `
+        <span class="step-num" aria-hidden="true">${idx + 1}</span>
+        <span>${escaparHTML(paso)}</span>
+      `;
+      listaPasosRuta.appendChild(li);
+    });
+  }
+
+  function reiniciarPanelGuiaVoz(resultado) {
+    guiaVozState.ultimoCheckpoint = 0;
+    guiaVozState.posicionActual = resultado?.coordenadasRuta?.[0] || null;
+    const totalTramos = resultado?.guiaVoz?.length || resultado?.pasos?.length || 0;
+    actualizarUIGuiaVoz({
+      estadoTexto: 'Lista para iniciar',
+      estadoClase: '',
+      mensaje: resultado?.guiaVoz?.[0]?.textoAudioBase
+        || 'Ruta lista. Usa Audio Base para escuchar el guion o inicia la guía en vivo.',
+      modoTexto: `Audio base (${totalTramos} puntos) + IA correctiva`,
+      restanteTexto: resultado?.distancia || ''
+    });
+  }
+
+  function actualizarUIGuiaVoz({ estadoTexto, estadoClase = '', mensaje, modoTexto, restanteTexto }) {
+    if (guiaVozEstado && estadoTexto !== undefined) {
+      guiaVozEstado.textContent = estadoTexto;
+      guiaVozEstado.className = `voice-guide-status ${estadoClase}`.trim();
+    }
+    if (guiaVozMensaje && mensaje !== undefined) {
+      guiaVozMensaje.textContent = mensaje;
+    }
+    if (guiaVozModo && modoTexto !== undefined) {
+      guiaVozModo.textContent = modoTexto;
+    }
+    if (guiaVozRestante && restanteTexto !== undefined) {
+      guiaVozRestante.textContent = restanteTexto;
+    }
+  }
+
+  function sincronizarBotonesGuiaVoz() {
+    if (btnGuiaAudioBase) {
+      btnGuiaAudioBase.querySelector('span').textContent =
+        guiaVozState.audioBaseActivo ? '⏹️ Detener Audio' : '🔊 Audio Base';
+    }
+    if (btnGuiaGps) {
+      btnGuiaGps.querySelector('span').textContent =
+        guiaVozState.modo === 'gps' ? '⏹️ Detener GPS' : '🎙️ Iniciar Guía GPS';
+    }
+    if (btnGuiaSimular) {
+      btnGuiaSimular.querySelector('span').textContent =
+        guiaVozState.modo === 'simulacion' ? '⏹️ Detener Simulación' : '🚶 Simular Caminata';
+    }
+  }
+
+  function detenerGuiaVoz(silencioso = false) {
+    if (guiaVozState.watchId !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(guiaVozState.watchId);
+      guiaVozState.watchId = null;
+    }
+    if (guiaVozState.simTimer) {
+      clearInterval(guiaVozState.simTimer);
+      guiaVozState.simTimer = null;
+    }
+    guiaVozState.audioBaseActivo = false;
+    guiaVozState.modo = null;
+    guiaVozState.evaluando = false;
+    MapModule.setGuidanceClickHandler(null);
+    if (!silencioso) {
+      A11yModule.stopSpeaking();
+      MapModule.limpiarPosicionGuia();
+      actualizarUIGuiaVoz({
+        estadoTexto: 'Detenida',
+        estadoClase: '',
+        modoTexto: 'Modo: Audio base + IA correctiva'
+      });
+    }
+    sincronizarBotonesGuiaVoz();
+  }
+
+  function reproducirSiguienteSegmentoAudioBase() {
+    if (!guiaVozState.audioBaseActivo || !ultimaRutaCalculada) return;
+    const segmentos = ultimaRutaCalculada.guiaVoz || [];
+    if (guiaVozState.audioBaseIdx >= segmentos.length) {
+      guiaVozState.audioBaseActivo = false;
+      guiaVozState.modo = null;
+      sincronizarBotonesGuiaVoz();
+      actualizarUIGuiaVoz({
+        estadoTexto: 'Audio base finalizado',
+        estadoClase: 'estado-exito',
+        modoTexto: 'Audio base completado'
+      });
+      return;
+    }
+
+    const seg = segmentos[guiaVozState.audioBaseIdx];
+    const cueMap = {
+      inicio: 'start',
+      giro_derecha: 'giro',
+      giro_izquierda: 'giro',
+      precaucion: 'alerta',
+      llegada: 'exito'
+    };
+    actualizarUIGuiaVoz({
+      estadoTexto: `Audio base ${guiaVozState.audioBaseIdx + 1}/${segmentos.length}`,
+      estadoClase: seg.tipo === 'precaucion' ? 'estado-alerta' : '',
+      mensaje: seg.textoAudioBase,
+      modoTexto: 'Reproduciendo guion base de ruta',
+      restanteTexto: `${Math.round(seg.distanciaDesdeInicioM || 0)} m`
+    });
+    if (Array.isArray(seg.coordenadas) && seg.coordenadas.length >= 2) {
+      MapModule.actualizarPosicionGuia(seg.coordenadas[0], seg.coordenadas[1], 'en_ruta', seg.textoAudioBase);
+    }
+
+    guiaVozState.audioBaseIdx += 1;
+    A11yModule.speakGuidance(seg.textoAudioBase, {
+      cueType: cueMap[seg.tipo] || 'info',
+      priority: 'high',
+      elementToHighlight: guiaVozMensaje,
+      onEnd: () => {
+        if (guiaVozState.audioBaseActivo) {
+          setTimeout(reproducirSiguienteSegmentoAudioBase, 450);
+        }
+      }
+    });
+  }
+
+  function toggleAudioBaseRuta() {
+    if (!ultimaRutaCalculada) return;
+    if (guiaVozState.audioBaseActivo) {
+      detenerGuiaVoz(false);
+      return;
+    }
+    detenerGuiaVoz(true);
+    const segmentos = ultimaRutaCalculada.guiaVoz || [];
+    if (!segmentos.length) {
+      A11yModule.speakGuidance(ultimaRutaCalculada.explicacionIA, {
+        cueType: 'start',
+        priority: 'high',
+        elementToHighlight: guiaVozMensaje
+      });
+      return;
+    }
+    guiaVozState.modo = 'audio_base';
+    guiaVozState.audioBaseActivo = true;
+    guiaVozState.audioBaseIdx = 0;
+    sincronizarBotonesGuiaVoz();
+    reproducirSiguienteSegmentoAudioBase();
+  }
+
+  function calcularDistanciaMetrosLocal(p1, p2) {
+    const R = 6371000;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(p2[0] - p1[0]);
+    const dLng = toRad(p2[1] - p1[1]);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(p1[0])) * Math.cos(toRad(p2[0])) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function calcularRumboGrados(p1, p2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLng = toRad(p2[1] - p1[1]);
+    const y = Math.sin(dLng) * Math.cos(toRad(p2[0]));
+    const x =
+      Math.cos(toRad(p1[0])) * Math.sin(toRad(p2[0])) -
+      Math.sin(toRad(p1[0])) * Math.cos(toRad(p2[0])) * Math.cos(dLng);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  }
+
+  function interpolarRutaParaSimulacion(coordenadas, pasoMetros = 8) {
+    if (!coordenadas || coordenadas.length === 0) return [];
+    if (coordenadas.length === 1) return [coordenadas[0]];
+    const puntos = [coordenadas[0]];
+    for (let i = 0; i < coordenadas.length - 1; i += 1) {
+      const a = coordenadas[i];
+      const b = coordenadas[i + 1];
+      const dist = calcularDistanciaMetrosLocal(a, b);
+      const pasos = Math.max(1, Math.ceil(dist / pasoMetros));
+      for (let s = 1; s <= pasos; s += 1) {
+        const t = s / pasos;
+        puntos.push([
+          Number((a[0] + (b[0] - a[0]) * t).toFixed(6)),
+          Number((a[1] + (b[1] - a[1]) * t).toFixed(6))
+        ]);
+      }
+    }
+    return puntos;
+  }
+
+  async function evaluarPosicionConIA(lat, lng, rumbo = null, forzarVoz = false) {
+    if (!ultimaRutaCalculada || guiaVozState.evaluando) return;
+    guiaVozState.evaluando = true;
+    guiaVozState.posicionActual = [lat, lng];
+
+    try {
+      const res = await ApiService.consultarAsistenteVoz({
+        posicionActual: [lat, lng],
+        destinoId: ultimoDestinoRutaId,
+        perfil: ultimoPerfilRutaId,
+        coordenadasRuta: ultimaRutaCalculada.coordenadasRuta,
+        ultimoCheckpoint: guiaVozState.ultimoCheckpoint,
+        rumboUsuario: rumbo,
+        guiaVoz: ultimaRutaCalculada.guiaVoz || []
+      });
+
+      guiaVozState.ultimoCheckpoint = res.checkpointActual ?? guiaVozState.ultimoCheckpoint;
+
+      const estadoEtiquetas = {
+        en_ruta: { txt: 'En ruta segura', cls: '' },
+        proximo_giro: { txt: 'Próximo giro (Audio Base)', cls: '' },
+        alerta_barrera: { txt: 'Alerta de barrera IA', cls: 'estado-alerta' },
+        desviado: { txt: 'Desvío detectado - IA', cls: 'estado-alerta' },
+        recalculado: { txt: 'Ruta recalculada por IA', cls: 'estado-alerta' },
+        llegada: { txt: 'Destino alcanzado', cls: 'estado-exito' }
+      };
+      const meta = estadoEtiquetas[res.estado] || { txt: res.estado, cls: '' };
+
+      // Si la IA recalculó una nueva ruta desde donde camina el usuario, actualizar el mapa y pasos
+      if (res.estado === 'recalculado' && Array.isArray(res.rutaRecalculada) && res.rutaRecalculada.length >= 2) {
+        ultimaRutaCalculada.coordenadasRuta = res.rutaRecalculada;
+        if (Array.isArray(res.nuevosPasos)) {
+          ultimaRutaCalculada.pasos = res.nuevosPasos;
+          renderizarPasosRuta(res.nuevosPasos);
+        }
+        if (Array.isArray(res.nuevaGuiaVoz)) {
+          ultimaRutaCalculada.guiaVoz = res.nuevaGuiaVoz;
+        }
+        MapModule.trazarRuta(res.rutaRecalculada);
+        guiaVozState.simPoints = interpolarRutaParaSimulacion(res.rutaRecalculada, 8);
+        guiaVozState.simIdx = 0;
+        guiaVozState.ultimoCheckpoint = 0;
+        showToast("La IA recalculó tu ruta accesible desde tu posición actual.", "warning");
+      }
+
+      const textoAMostrar =
+        (res.estado === 'proximo_giro' && res.audioPregrabado && res.correccionIA)
+          ? res.correccionIA
+          : (res.correccionIA || res.audioPregrabado || '');
+
+      const onWalkerDrag = guiaVozState.modo === 'simulacion'
+        ? (dragLat, dragLng) => {
+          if (guiaVozState.simTimer) {
+            clearInterval(guiaVozState.simTimer);
+            guiaVozState.simTimer = null;
+          }
+          evaluarPosicionConIA(dragLat, dragLng, guiaVozState.rumbo, true);
+        }
+        : null;
+
+      MapModule.actualizarPosicionGuia(lat, lng, res.estado, textoAMostrar, onWalkerDrag);
+      actualizarUIGuiaVoz({
+        estadoTexto: meta.txt,
+        estadoClase: meta.cls,
+        mensaje: textoAMostrar,
+        modoTexto: (res.estado === 'desviado' || res.estado === 'recalculado' || res.estado === 'alerta_barrera')
+          ? 'Corrección IA en tiempo real'
+          : 'Audio base + monitoreo IA',
+        restanteTexto: `Restan ${Math.round(res.distanciaRestanteM || 0)} m`
+      });
+
+      const esEventoPrioritario = ['proximo_giro', 'alerta_barrera', 'desviado', 'recalculado', 'llegada'].includes(res.estado);
+      const ahora = Date.now();
+      if (esEventoPrioritario || forzarVoz || (ahora - guiaVozState.lastRoutineVoiceAt > 14000)) {
+        guiaVozState.lastRoutineVoiceAt = ahora;
+        A11yModule.speakGuidance(textoAMostrar, {
+          cueType: res.tonoAudio || 'info',
+          priority: esEventoPrioritario || forzarVoz ? 'high' : 'normal',
+          elementToHighlight: guiaVozMensaje
+        });
+      }
+
+      if (res.estado === 'llegada') {
+        if (guiaVozState.watchId !== null && 'geolocation' in navigator) {
+          navigator.geolocation.clearWatch(guiaVozState.watchId);
+          guiaVozState.watchId = null;
+        }
+        if (guiaVozState.simTimer) {
+          clearInterval(guiaVozState.simTimer);
+          guiaVozState.simTimer = null;
+        }
+        guiaVozState.modo = null;
+        sincronizarBotonesGuiaVoz();
+        showToast("¡Has llegado a tu destino!", "success");
+      }
+    } catch (err) {
+      console.error("Error evaluando guía de voz IA:", err);
+    } finally {
+      guiaVozState.evaluando = false;
+    }
+  }
+
+  function iniciarGuiaGPS() {
+    if (!ultimaRutaCalculada) return;
+    if (guiaVozState.modo === 'gps') {
+      detenerGuiaVoz(false);
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      showToast("Tu navegador no soporta GPS en vivo. Prueba 'Simular Caminata'.", "warning");
+      return;
+    }
+
+    detenerGuiaVoz(true);
+    guiaVozState.modo = 'gps';
+    guiaVozState.ultimoCheckpoint = 0;
+    guiaVozState.lastRoutineVoiceAt = 0;
+    sincronizarBotonesGuiaVoz();
+
+    const primerAudio = ultimaRutaCalculada.guiaVoz?.[0]?.textoAudioBase || ultimaRutaCalculada.explicacionIA;
+    actualizarUIGuiaVoz({
+      estadoTexto: 'GPS activo',
+      estadoClase: '',
+      mensaje: primerAudio,
+      modoTexto: 'Guía GPS en tiempo real + IA'
+    });
+    A11yModule.speakGuidance(primerAudio, { cueType: 'start', priority: 'high', elementToHighlight: guiaVozMensaje });
+
+    guiaVozState.watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude, longitude, heading } = pos.coords;
+        const rumbo = Number.isFinite(heading) ? heading : guiaVozState.rumbo;
+        guiaVozState.rumbo = rumbo;
+        evaluarPosicionConIA(latitude, longitude, rumbo, false);
+      },
+      (err) => {
+        console.warn("Error en GPS continuo:", err.message);
+        showToast("No se pudo obtener señal GPS continua. Puedes usar 'Simular Caminata'.", "warning");
+        detenerGuiaVoz(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+    );
+  }
+
+  function iniciarSimulacionCaminata() {
+    if (!ultimaRutaCalculada || !ultimaRutaCalculada.coordenadasRuta?.length) return;
+    if (guiaVozState.modo === 'simulacion') {
+      detenerGuiaVoz(false);
+      return;
+    }
+
+    detenerGuiaVoz(true);
+    guiaVozState.modo = 'simulacion';
+    guiaVozState.ultimoCheckpoint = 0;
+    guiaVozState.lastRoutineVoiceAt = 0;
+    guiaVozState.simPoints = interpolarRutaParaSimulacion(ultimaRutaCalculada.coordenadasRuta, 8);
+    guiaVozState.simIdx = 0;
+    sincronizarBotonesGuiaVoz();
+
+    MapModule.setGuidanceClickHandler((clickLat, clickLng) => {
+      if (guiaVozState.simTimer) {
+        clearInterval(guiaVozState.simTimer);
+        guiaVozState.simTimer = null;
+      }
+      evaluarPosicionConIA(clickLat, clickLng, guiaVozState.rumbo, true);
+    });
+
+    const inicio = guiaVozState.simPoints[0];
+    const primerAudio = ultimaRutaCalculada.guiaVoz?.[0]?.textoAudioBase || ultimaRutaCalculada.explicacionIA;
+    MapModule.actualizarPosicionGuia(inicio[0], inicio[1], 'en_ruta', primerAudio, (dLat, dLng) => {
+      if (guiaVozState.simTimer) {
+        clearInterval(guiaVozState.simTimer);
+        guiaVozState.simTimer = null;
+      }
+      evaluarPosicionConIA(dLat, dLng, guiaVozState.rumbo, true);
+    });
+    actualizarUIGuiaVoz({
+      estadoTexto: 'Simulación activa',
+      estadoClase: '',
+      mensaje: primerAudio,
+      modoTexto: 'Simulación paso a paso + IA'
+    });
+    A11yModule.speakGuidance(primerAudio, { cueType: 'start', priority: 'high', elementToHighlight: guiaVozMensaje });
+
+    guiaVozState.simIdx = 1;
+    guiaVozState.simTimer = setInterval(() => {
+      if (guiaVozState.modo !== 'simulacion' || guiaVozState.simIdx >= guiaVozState.simPoints.length) {
+        clearInterval(guiaVozState.simTimer);
+        guiaVozState.simTimer = null;
+        return;
+      }
+      const prev = guiaVozState.simPoints[Math.max(0, guiaVozState.simIdx - 1)];
+      const actual = guiaVozState.simPoints[guiaVozState.simIdx];
+      const rumbo = calcularRumboGrados(prev, actual);
+      guiaVozState.rumbo = rumbo;
+      guiaVozState.simIdx += 1;
+      evaluarPosicionConIA(actual[0], actual[1], rumbo, false);
+    }, 2600);
+  }
+
+  function probarDesvioIA() {
+    if (!ultimaRutaCalculada || !ultimaRutaCalculada.coordenadasRuta?.length) return;
+    if (guiaVozState.simTimer) {
+      clearInterval(guiaVozState.simTimer);
+      guiaVozState.simTimer = null;
+    }
+    if (guiaVozState.audioBaseActivo) {
+      guiaVozState.audioBaseActivo = false;
+    }
+    guiaVozState.modo = 'simulacion';
+    sincronizarBotonesGuiaVoz();
+
+    MapModule.setGuidanceClickHandler((clickLat, clickLng) => {
+      evaluarPosicionConIA(clickLat, clickLng, guiaVozState.rumbo, true);
+    });
+
+    const coords = ultimaRutaCalculada.coordenadasRuta;
+    const baseIdx = Math.min(Math.max(1, Math.floor(coords.length / 3)), coords.length - 1);
+    const puntoBase = guiaVozState.posicionActual || coords[baseIdx];
+    const puntoSig = coords[Math.min(baseIdx + 1, coords.length - 1)] || coords[0];
+    const brg = calcularRumboGrados(puntoBase, puntoSig);
+    const brgPerpRad = ((brg + 90) * Math.PI) / 180;
+    const offsetM = 28;
+    const dLat = (Math.cos(brgPerpRad) * offsetM) / 111320;
+    const dLng = (Math.sin(brgPerpRad) * offsetM) / (111320 * Math.cos((puntoBase[0] * Math.PI) / 180));
+    const desvioLat = Number((puntoBase[0] + dLat).toFixed(6));
+    const desvioLng = Number((puntoBase[1] + dLng).toFixed(6));
+
+    MapModule.centrarEn(desvioLat, desvioLng, 18);
+    evaluarPosicionConIA(desvioLat, desvioLng, brg, true);
+  }
+
+  if (btnGuiaAudioBase) btnGuiaAudioBase.addEventListener('click', toggleAudioBaseRuta);
+  if (btnGuiaGps) btnGuiaGps.addEventListener('click', iniciarGuiaGPS);
+  if (btnGuiaSimular) btnGuiaSimular.addEventListener('click', iniciarSimulacionCaminata);
+  if (btnGuiaDesvio) btnGuiaDesvio.addEventListener('click', probarDesvioIA);
 
   // Botón para escuchar la explicación de la IA
   btnLeerExplicacion.addEventListener('click', () => {
@@ -926,6 +1384,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Botón limpiar ruta
     btnMapaLimpiar.addEventListener('click', () => {
+      detenerGuiaVoz(true);
       MapModule.limpiarRuta();
       resultadoRutaContainer.style.display = 'none';
       ultimaRutaCalculada = null;

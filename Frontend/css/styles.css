@@ -882,6 +882,97 @@ body {
   color: #0369a1;
 }
 
+/* Tarjeta de Guía de Voz IA en Tiempo Real */
+.voice-guide-card {
+  background: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%);
+  border: 2px solid #6366f1;
+  border-radius: var(--radius-md);
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.voice-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.voice-guide-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #4f46e5;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-full);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.voice-guide-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-full);
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.voice-guide-status.estado-alerta {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.voice-guide-status.estado-exito {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.voice-guide-caption {
+  background: #ffffff;
+  border: 1px solid #c7d2fe;
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+}
+
+.voice-guide-text {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #0f172a;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.voice-guide-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  color: #475569;
+  font-weight: 600;
+}
+
+.voice-guide-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem;
+}
+
+.voice-guide-tip {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #475569;
+  line-height: 1.35;
+}
+
 .ai-metrics {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

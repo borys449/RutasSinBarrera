@@ -3,7 +3,7 @@ from typing import Dict, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 from app.data.auth_storage import (
     authenticate_user,
@@ -22,20 +22,26 @@ initialize_auth_storage()
 
 
 class Credenciales(BaseModel):
-    correo: str = Field(..., min_length=3, max_length=254)
-    password: str = Field(..., min_length=8, max_length=128)
+    correo: str = Field(
+        ...,
+        min_length=3,
+        max_length=254,
+        validation_alias=AliasChoices("correo", "email"),
+    )
+    password: str = Field(..., min_length=1, max_length=128)
 
     @field_validator("correo")
     @classmethod
     def validar_correo(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}", normalized):
+        if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,189}(\.[^@\s]{1,})?", normalized):
             raise ValueError("Ingresa un correo electrónico válido.")
         return normalized
 
 
 class Registro(Credenciales):
     nombre: str = Field(..., min_length=2, max_length=80)
+    password: str = Field(..., min_length=8, max_length=128)
     perfil_movilidad: Literal[
         "silla_ruedas",
         "baston_andador",
@@ -43,6 +49,14 @@ class Registro(Credenciales):
         "adulto_mayor",
         "estandar",
     ] = "estandar"
+
+    @field_validator("correo")
+    @classmethod
+    def validar_correo_registro(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}", normalized):
+            raise ValueError("Ingresa un correo electrónico válido.")
+        return normalized
 
     @field_validator("nombre")
     @classmethod

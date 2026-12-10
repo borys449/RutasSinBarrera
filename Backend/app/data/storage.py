@@ -7,6 +7,106 @@ from datetime import date
 MOCK_FILE_PATH = Path(__file__).resolve().parent / "campus_mock.json"
 _lock = threading.Lock()
 
+# Puntos base permanentes de escaleras detectadas en el campus ULEAM
+BASE_STAIRS_ULEAM: List[Dict[str, Any]] = [
+    {
+        "id": "base_esc_1",
+        "titulo": "Escaleras base ULEAM #1",
+        "tipo": "escalera_sin_rampa",
+        "severidad": "critico",
+        "descripcion": "escalera",
+        "mensaje": "Escaleras base ULEAM #1: escalera",
+        "lat": -0.95344,
+        "lng": -80.74664,
+        "coordenadas": [-0.95344, -80.74664],
+        "confianza": 100,
+        "nivel_confianza": "Verificado (100%)",
+        "es_base": True,
+        "ultima_actualizacion": "2026-12-10",
+        "creador_nombre": "Dataset base ULEAM",
+    },
+    {
+        "id": "base_esc_2",
+        "titulo": "Escaleras base ULEAM #2",
+        "tipo": "escalera_sin_rampa",
+        "severidad": "critico",
+        "descripcion": "escaleras",
+        "mensaje": "Escaleras base ULEAM #2: escaleras",
+        "lat": -0.95389,
+        "lng": -80.74567,
+        "coordenadas": [-0.95389, -80.74567],
+        "confianza": 100,
+        "nivel_confianza": "Verificado (100%)",
+        "es_base": True,
+        "ultima_actualizacion": "2026-12-10",
+        "creador_nombre": "Dataset base ULEAM",
+    },
+    {
+        "id": "base_esc_3",
+        "titulo": "Escaleras base ULEAM #3",
+        "tipo": "escalera_sin_rampa",
+        "severidad": "critico",
+        "descripcion": "escalera esacsac",
+        "mensaje": "Escaleras base ULEAM #3: escalera esacsac",
+        "lat": -0.95217,
+        "lng": -80.74618,
+        "coordenadas": [-0.95217, -80.74618],
+        "confianza": 100,
+        "nivel_confianza": "Verificado (100%)",
+        "es_base": True,
+        "ultima_actualizacion": "2026-12-10",
+        "creador_nombre": "Dataset base ULEAM",
+    },
+    {
+        "id": "base_esc_4",
+        "titulo": "Escaleras base ULEAM #4",
+        "tipo": "escalera_sin_rampa",
+        "severidad": "critico",
+        "descripcion": "escaleras en e",
+        "mensaje": "Escaleras base ULEAM #4: escaleras en e",
+        "lat": -0.95256,
+        "lng": -80.74461,
+        "coordenadas": [-0.95256, -80.74461],
+        "confianza": 100,
+        "nivel_confianza": "Verificado (100%)",
+        "es_base": True,
+        "ultima_actualizacion": "2026-12-10",
+        "creador_nombre": "Dataset base ULEAM",
+    },
+    {
+        "id": "base_esc_5",
+        "titulo": "Escaleras base ULEAM #5",
+        "tipo": "escalera_sin_rampa",
+        "severidad": "critico",
+        "descripcion": "escaleras",
+        "mensaje": "Escaleras base ULEAM #5: escaleras",
+        "lat": -0.95287,
+        "lng": -80.74412,
+        "coordenadas": [-0.95287, -80.74412],
+        "confianza": 100,
+        "nivel_confianza": "Verificado (100%)",
+        "es_base": True,
+        "ultima_actualizacion": "2026-12-10",
+        "creador_nombre": "Dataset base ULEAM",
+    },
+    {
+        "id": "base_esc_6",
+        "titulo": "Escaleras base ULEAM #6",
+        "tipo": "escalera_sin_rampa",
+        "severidad": "critico",
+        "descripcion": "escaleras",
+        "mensaje": "Escaleras base ULEAM #6: escaleras",
+        "lat": -0.95366,
+        "lng": -80.74576,
+        "coordenadas": [-0.95366, -80.74576],
+        "confianza": 100,
+        "nivel_confianza": "Verificado (100%)",
+        "es_base": True,
+        "ultima_actualizacion": "2026-12-10",
+        "creador_nombre": "Dataset base ULEAM",
+    },
+]
+
 
 def load_raw_data() -> Dict[str, Any]:
     with _lock:
@@ -45,6 +145,33 @@ def get_all_lugares(tipo: Optional[str] = None) -> List[Dict[str, Any]]:
 def get_all_obstaculos() -> List[Dict[str, Any]]:
     data = load_raw_data()
     return data.get("obstaculos", [])
+
+
+def get_escaleras_base() -> List[Dict[str, Any]]:
+    """Devuelve los puntos base permanentes de escaleras del campus ULEAM."""
+    data = load_raw_data()
+    escaleras = data.get("escaleras_base")
+    if isinstance(escaleras, list) and escaleras:
+        return escaleras
+    return [dict(item) for item in BASE_STAIRS_ULEAM]
+
+
+def _extraer_confianza(obstaculo: Dict[str, Any]) -> int:
+    conf = obstaculo.get("confianza")
+    if conf is not None:
+        return int(conf)
+    digits = "".join(char for char in str(obstaculo.get("nivel_confianza", "")) if char.isdigit())
+    return int(digits) if digits else 0
+
+
+def get_obstaculos_para_ruta(min_confianza: int = 90) -> List[Dict[str, Any]]:
+    """Combina escaleras base permanentes con reportes comunitarios validados."""
+    base = get_escaleras_base()
+    dinamicos = [
+        obs for obs in get_all_obstaculos()
+        if _extraer_confianza(obs) >= min_confianza
+    ]
+    return base + dinamicos
 
 
 def save_new_obstaculo(obstaculo: Dict[str, Any]) -> Dict[str, Any]:

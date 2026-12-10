@@ -12,9 +12,9 @@
       "id": "puerta_1",
       "nombre": "Puerta 1 - Ingreso principal",
       "tipo": "puerta",
-      "referencia": "Pin de Google Maps; condiciones de acceso por verificar en sitio.",
-      "lat": -0.9549122,
-      "lng": -80.7460422
+      "referencia": "Ubicación verificada en el campus ULEAM.",
+      "lat": -0.95455,
+      "lng": -80.74606
     },
     {
       "id": "puerta_2",
@@ -135,90 +135,131 @@
       "referencia": "Pin de Google Maps; confirmar que sea la biblioteca buscada y verificar en sitio.",
       "lat": -0.952776,
       "lng": -80.7462534
+    },
+    {
+      "id": "rampa_puerta_1",
+      "nombre": "Rampa de acceso Puerta 1",
+      "tipo": "rampa",
+      "referencia": "Rampa accesible verificada que conecta Puerta 1 con Plaza Cultural Centenario.",
+      "lat": -0.95436,
+      "lng": -80.74575
     }
   ],
-  "obstaculos": [
+  "escaleras_base": [
     {
-      "titulo": "tuberias",
-      "tipo": "otro",
+      "id": "base_esc_1",
+      "titulo": "Escaleras base ULEAM #1",
+      "tipo": "escalera_sin_rampa",
       "severidad": "critico",
-      "descripcion": "destruyeron la calle para arreglar la tuberia",
-      "mensaje": "tuberias: destruyeron la calle para arreglar la tuberia",
-      "lat": -0.95227,
-      "lng": -80.74635,
+      "descripcion": "escalera",
+      "mensaje": "Escaleras base ULEAM #1: escalera",
+      "lat": -0.95344,
+      "lng": -80.74664,
       "coordenadas": [
-        -0.95227,
-        -80.74635
+        -0.95344,
+        -80.74664
       ],
-      "confirmaciones": 2,
-      "votos_positivos": 2,
-      "votos_negativos": 0,
-      "votos_afectacion": {
-        "leve": 0,
-        "moderado": 0,
-        "critico": 2
-      },
-      "creador_id": 2,
-      "creador_nombre": "Bernardo Ruiz",
-      "confianza": 80,
-      "nivel_confianza": "80%",
-      "ultima_actualizacion": "2026-11-19",
-      "id": "obs_2"
+      "confianza": 100,
+      "nivel_confianza": "Verificado (100%)",
+      "es_base": true,
+      "ultima_actualizacion": "2026-12-10",
+      "creador_nombre": "Dataset base ULEAM"
     },
     {
-      "titulo": "bache en el camino",
-      "tipo": "acera_deteriorada",
+      "id": "base_esc_2",
+      "titulo": "Escaleras base ULEAM #2",
+      "tipo": "escalera_sin_rampa",
       "severidad": "critico",
-      "descripcion": "las lluvias han dañado seriamente la vereda",
-      "mensaje": "bache en el camino: las lluvias han dañado seriamente la vereda",
-      "lat": -0.95281,
-      "lng": -80.74499,
+      "descripcion": "escaleras",
+      "mensaje": "Escaleras base ULEAM #2: escaleras",
+      "lat": -0.95389,
+      "lng": -80.74567,
       "coordenadas": [
-        -0.95281,
-        -80.74499
+        -0.95389,
+        -80.74567
       ],
-      "confirmaciones": 15,
-      "confianza": 99,
-      "nivel_confianza": "99%",
-      "ultima_actualizacion": "2026-11-30",
-      "creador_id": 5,
-      "creador_nombre": "ELKIN OMAR CANTOS YEPEZ",
-      "id": "obs_5",
-      "votos_afectacion": {
-        "leve": 0,
-        "moderado": 1,
-        "critico": 1
-      },
-      "votos_positivos": 15,
-      "votos_negativos": 4,
-      "fechaActualizacion": "2026-11-30"
+      "confianza": 100,
+      "nivel_confianza": "Verificado (100%)",
+      "es_base": true,
+      "ultima_actualizacion": "2026-12-10",
+      "creador_nombre": "Dataset base ULEAM"
     },
     {
-      "titulo": "calle cerrada",
-      "tipo": "otro",
+      "id": "base_esc_3",
+      "titulo": "Escaleras base ULEAM #3",
+      "tipo": "escalera_sin_rampa",
       "severidad": "critico",
-      "descripcion": "bloquearon esta calle totlamente por daños por las lluvias",
-      "mensaje": "calle cerrada: bloquearon esta calle totlamente por daños por las lluvias",
-      "lat": -0.95193,
-      "lng": -80.74615,
+      "descripcion": "escalera esacsac",
+      "mensaje": "Escaleras base ULEAM #3: escalera esacsac",
+      "lat": -0.95217,
+      "lng": -80.74618,
       "coordenadas": [
-        -0.95193,
-        -80.74615
+        -0.95217,
+        -80.74618
       ],
-      "confirmaciones": 1,
-      "confianza": 75,
-      "nivel_confianza": "75%",
-      "ultima_actualizacion": "2026-11-30",
-      "creador_id": 1,
-      "creador_nombre": "Borys Jared Macias Lucas",
-      "id": "obs_1",
-      "votos_afectacion": {
-        "leve": 0,
-        "moderado": 0,
-        "critico": 1
-      },
-      "votos_positivos": 1,
-      "votos_negativos": 0
+      "confianza": 100,
+      "nivel_confianza": "Verificado (100%)",
+      "es_base": true,
+      "ultima_actualizacion": "2026-12-10",
+      "creador_nombre": "Dataset base ULEAM"
+    },
+    {
+      "id": "base_esc_4",
+      "titulo": "Escaleras base ULEAM #4",
+      "tipo": "escalera_sin_rampa",
+      "severidad": "critico",
+      "descripcion": "escaleras en e",
+      "mensaje": "Escaleras base ULEAM #4: escaleras en e",
+      "lat": -0.95256,
+      "lng": -80.74461,
+      "coordenadas": [
+        -0.95256,
+        -80.74461
+      ],
+      "confianza": 100,
+      "nivel_confianza": "Verificado (100%)",
+      "es_base": true,
+      "ultima_actualizacion": "2026-12-10",
+      "creador_nombre": "Dataset base ULEAM"
+    },
+    {
+      "id": "base_esc_5",
+      "titulo": "Escaleras base ULEAM #5",
+      "tipo": "escalera_sin_rampa",
+      "severidad": "critico",
+      "descripcion": "escaleras",
+      "mensaje": "Escaleras base ULEAM #5: escaleras",
+      "lat": -0.95287,
+      "lng": -80.74412,
+      "coordenadas": [
+        -0.95287,
+        -80.74412
+      ],
+      "confianza": 100,
+      "nivel_confianza": "Verificado (100%)",
+      "es_base": true,
+      "ultima_actualizacion": "2026-12-10",
+      "creador_nombre": "Dataset base ULEAM"
+    },
+    {
+      "id": "base_esc_6",
+      "titulo": "Escaleras base ULEAM #6",
+      "tipo": "escalera_sin_rampa",
+      "severidad": "critico",
+      "descripcion": "escaleras",
+      "mensaje": "Escaleras base ULEAM #6: escaleras",
+      "lat": -0.95366,
+      "lng": -80.74576,
+      "coordenadas": [
+        -0.95366,
+        -80.74576
+      ],
+      "confianza": 100,
+      "nivel_confianza": "Verificado (100%)",
+      "es_base": true,
+      "ultima_actualizacion": "2026-12-10",
+      "creador_nombre": "Dataset base ULEAM"
     }
-  ]
+  ],
+  "obstaculos": []
 }

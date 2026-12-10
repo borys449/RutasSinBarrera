@@ -135,6 +135,27 @@ body.theme-high-contrast .ai-explanation strong {
   color: #00ffff;
 }
 
+body.theme-high-contrast .voice-guide-card {
+  background: #000000;
+  border: 3px solid #ffff00;
+}
+
+body.theme-high-contrast .voice-guide-badge {
+  background: #ffff00;
+  color: #000000;
+}
+
+body.theme-high-contrast .voice-guide-caption {
+  background: #121212;
+  border: 2px solid #00ffff;
+}
+
+body.theme-high-contrast .voice-guide-text,
+body.theme-high-contrast .voice-guide-meta,
+body.theme-high-contrast .voice-guide-tip {
+  color: #ffffff;
+}
+
 body.theme-high-contrast .item-card {
   border: 2px solid #ffffff;
   background: #121212;
