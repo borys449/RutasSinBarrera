@@ -9,10 +9,10 @@
 const ApiService = (function () {
   // Configuración base de la API del Backend (FastAPI / Flask)
   const API_CONFIG = {
-    baseUrl: 'https://rutassinbarrera-api.onrender.com/api'
-    timeoutMs: 3500,
-    isOfflineMode: false
-  };
+  baseUrl: 'https://rutassinbarrera-api.onrender.com/api',
+  timeoutMs: 3500,
+  isOfflineMode: false
+};
   const AUTH_TOKEN_KEY = 'rsb_auth_token';
   const AUTH_USER_KEY = 'rsb_auth_user';
 
