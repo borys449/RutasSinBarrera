@@ -9,7 +9,7 @@
 const ApiService = (function () {
   // Configuración base de la API del Backend (FastAPI / Flask)
   const API_CONFIG = {
-    baseUrl: 'http://localhost:8000/api',
+    baseUrl: 'https://rutassinbarrera-api.onrender.com/api'
     timeoutMs: 3500,
     isOfflineMode: false
   };
